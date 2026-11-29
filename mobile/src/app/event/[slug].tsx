@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { Alert, Linking, ScrollView, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, T } from '@/components/ui';
+import { Button, Card, Row, T } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { api, getServer, parseMeetingInput, type EventInfo } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
@@ -23,6 +23,15 @@ export default function EventDetail() {
     const t = ev!.joinLink ? parseMeetingInput(ev!.joinLink) : null;
     if (!t) return Alert.alert('Room belum dibuka', `Room dibuka 30 menit sebelum acara: ${fmtDateTime(ev!.startsAt)}.`);
     router.push({ pathname: '/join', params: { code: t.code, ...(t.key ? { k: t.key } : {}) } });
+  }
+  const web = (next: string, title: string) => router.push({ pathname: '/web', params: { next, title } });
+  function remove() {
+    Alert.alert('Hapus event?', `“${ev!.title}” beserta peserta, undangan, sertifikat, dan room-nya akan dihapus permanen.`, [
+      { text: 'Batal', style: 'cancel' },
+      { text: 'Hapus', style: 'destructive', onPress: async () => {
+        try { await api('DELETE', `/api/events/${ev!.id}`); router.back(); } catch (e) { Alert.alert('Gagal menghapus', (e as Error).message); }
+      } },
+    ]);
   }
   return (
     <ScrollView contentContainerStyle={{ padding: 18, gap: 14, paddingBottom: 32 }}>
@@ -51,8 +60,21 @@ export default function EventDetail() {
         <Button title={me?.user ? (ev.isOwner ? 'Masuk sebagai Moderator' : 'Gabung ke Event') : 'Masuk untuk bergabung'} icon="enter-outline" onPress={join} />
       )}
       {ev.isOwner ? (
-        <Button title={`Kelola undangan${ev.invites ? ` (${ev.invites})` : ''}`} icon="person-add-outline" variant="ghost"
-          onPress={() => router.push({ pathname: '/event/invites', params: { id: String(ev.id), title: ev.title } })} />
+        <Card style={{ gap: 4, paddingVertical: 8 }}>
+          <T w="bold" size={15} style={{ marginTop: 6, marginHorizontal: 4 }}>Kelola event</T>
+          <T size={13} color={C.muted} style={{ marginHorizontal: 4, marginBottom: 4 }}>
+            {ev.hasPassword ? `Password event: ${ev.password || '—'} (peserta yang diundang tidak perlu mengetik)` : 'Tanpa password event.'}
+            {ev.published === false ? ' · Belum dipublikasikan.' : ''}
+          </T>
+          <Row icon="create-outline" label="Ubah event" value="Judul, jadwal, kuota, password, sponsor, template" onPress={() => router.push({ pathname: '/event/form', params: { slug: ev.slug } })} />
+          <Row icon="person-add-outline" label={`Kelola undangan${ev.invites ? ` (${ev.invites})` : ''}`} value="Undang peserta, kirim email & notifikasi" onPress={() => router.push({ pathname: '/event/invites', params: { id: String(ev.id), title: ev.title } })} />
+          <Row icon="megaphone-outline" label="Poster & bagikan" value="Rancang poster, unduh, bagikan ke WhatsApp" onPress={() => web(`/poster/${ev.id}`, 'Poster event')} />
+          <Row icon="mic-outline" label="Narasumber & sertifikat" value="Terbitkan sertifikat narasumber, cetak massal" onPress={() => router.push({ pathname: '/event/speakers', params: { id: String(ev.id), title: ev.title } })} />
+          <Row icon="color-palette-outline" label="Desain sertifikat" value="Geser posisi teks, latar sendiri" onPress={() => web(`/desain-sertifikat/${ev.slug}`, 'Desain sertifikat')} />
+          <Row icon="print-outline" label="Cetak sertifikat peserta" value="Unduh PDF massal" onPress={() => web(`/cetak-sertifikat/${ev.id}`, 'Cetak sertifikat')} />
+          <Row icon="people-outline" label="Peserta & ulasan" value={`${ev.registered ?? 0} peserta${ev.ratingCount ? ` · ★ ${ev.ratingAvg?.toFixed(1)} (${ev.ratingCount})` : ''}`} onPress={() => router.push({ pathname: '/event/people', params: { id: String(ev.id), title: ev.title } })} />
+          <Row icon="trash-outline" label="Hapus event" danger onPress={remove} />
+        </Card>
       ) : null}
       {ev.googleCalendarUrl && Date.now() / 1000 < ev.endsAt && (ev.isOwner || ev.allowed !== false) ? (
         <Button title="Simpan ke Google Calendar" icon="calendar-outline" variant="ghost" small onPress={() => Linking.openURL(ev.googleCalendarUrl!)} />

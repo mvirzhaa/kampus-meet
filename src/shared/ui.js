@@ -1,4 +1,4 @@
-import { h, icon, fmtDate, fmtTime, api, modal, toast, formData, toLocalInput, fromLocalInput, roomLinksModal } from './common.js';
+import { h, icon, fmtDate, fmtTime, api, modal, toast, formData, toLocalInput, fromLocalInput, roomLinksModal, passwordChoice } from './common.js';
 
 export function eventCard(e) {
   const t = Date.now() / 1000;
@@ -26,13 +26,12 @@ export function emptyState(text, ic = 'calendar') {
 export function roomFormModal({ room, schedule = false, onSaved } = {}) {
   const isEdit = !!room;
   const now = Math.floor(Date.now() / 1000);
+  const pc = passwordChoice({ value: isEdit ? (room.password || '') : '', on: isEdit ? !!room.password : false });
   const form = h('form', { autocomplete: 'off' },
     h('div', { class: 'field' }, h('label', { for: 'rf-name', text: 'Nama meeting' }),
       h('input', { id: 'rf-name', name: 'name', required: true, maxlength: 100, value: room?.name || '', placeholder: 'mis. Kuliah Jaringan Komputer — Kelas A' })),
     h('div', { class: 'grid-2' },
-      h('div', { class: 'field' }, h('label', { for: 'rf-pw', text: 'Password room' }),
-        h('input', { id: 'rf-pw', name: 'password', maxlength: 32, value: isEdit ? (room.password || '') : '', placeholder: isEdit ? 'Kosong = tanpa password' : 'Otomatis (6 digit)' }),
-        h('small', { text: 'Kosongkan saat mengubah untuk menghapus password.' })),
+      pc.el,
       h('div', { class: 'field' }, h('label', { for: 'rf-max', text: 'Maks. peserta' }),
         h('input', { id: 'rf-max', name: 'maxParticipants', type: 'number', min: 2, max: 1000, value: room?.maxParticipants || 300 }))),
     (schedule || room?.scheduledAt) ? h('div', { class: 'grid-2' },
@@ -53,7 +52,10 @@ export function roomFormModal({ room, schedule = false, onSaved } = {}) {
         if (!form.reportValidity()) return false;
         const d = formData(form);
         const body = { name: d.name, maxParticipants: d.maxParticipants, welcome: d.welcome, allowGuests: d.allowGuests, muteOnJoin: d.muteOnJoin };
-        if (isEdit) { body.password = d.password; body.regenerateLinks = d.regenerateLinks; } else if (d.password) body.password = d.password;
+        let password;
+        try { password = pc.get(); } catch (err) { toast(err.message, 'error'); return false; }
+        body.password = password; // '' = tanpa password (menghapus password lama saat mengubah)
+        if (isEdit) body.regenerateLinks = d.regenerateLinks;
         if (d.scheduledAt !== undefined) { body.scheduledAt = fromLocalInput(d.scheduledAt); body.durationMin = d.durationMin; }
         e.target.disabled = true;
         try {

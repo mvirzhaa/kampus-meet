@@ -154,14 +154,52 @@ export function requireLogin() {
   return true;
 }
 
-/** Buat meeting instan lalu langsung masuk. */
+/** Pilihan password untuk room: default TANPA password; bila dicentang, password bisa diketik sendiri atau diacak. */
+export function passwordChoice({ value = '', on = !!value, hint } = {}) {
+  const gen = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x % 10).join('');
+  const cb = h('input', { type: 'checkbox', checked: on });
+  const inp = h('input', { maxlength: 32, value: value || gen(), placeholder: 'Minimal 4 karakter', autocomplete: 'off', 'aria-label': 'Password room' });
+  const row = h('div', { class: 'pw-row' }, inp, h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => { inp.value = gen(); } }, 'Acak'));
+  row.hidden = !on;
+  cb.addEventListener('change', () => { row.hidden = !cb.checked; if (cb.checked) inp.focus(); });
+  const el = h('div', { class: 'field' },
+    h('label', { class: 'check' }, cb, 'Pakai password'),
+    row,
+    h('small', { text: hint || 'Tanpa password: siapa pun yang punya link/ID room bisa masuk. Dengan password: peserta wajib memasukkannya.' }));
+  return {
+    el,
+    /** '' = tanpa password. Melempar bila password kurang dari 4 karakter. */
+    get() {
+      if (!cb.checked) return '';
+      const v = inp.value.trim();
+      if (v.length < 4) { inp.focus(); throw new Error('Password minimal 4 karakter.'); }
+      return v;
+    },
+  };
+}
+
+/** Buat meeting instan: tanya dulu apakah memakai password, lalu langsung masuk. */
 export async function startInstantMeeting() {
   await loadMe();
   if (!me?.user) { location.href = '/login?next=' + encodeURIComponent('/?mulai=1'); return; }
-  try {
-    const { room } = await api('POST', '/api/rooms', { name: `Meeting ${me.user.name.split(' ')[0]}` });
-    location.href = `/j/${room.id}?k=${encodeURIComponent(room.moderatorLink.split('k=')[1])}`;
-  } catch (e) { toast(e.message, 'error'); }
+  const pc = passwordChoice({ on: false });
+  modal({
+    title: 'Mulai meeting sekarang',
+    body: h('div', {}, h('p', { style: { color: 'var(--muted)', marginBottom: '14px' }, text: 'Apakah meeting ini memakai password?' }), pc.el),
+    actions: [{ label: 'Batal' }, {
+      label: 'Mulai Meeting', cls: 'btn-primary', keepOpen: true, onClick: async (e, close) => {
+        let password;
+        try { password = pc.get(); } catch (err) { toast(err.message, 'error'); return false; }
+        e.target.disabled = true;
+        try {
+          const { room } = await api('POST', '/api/rooms', { name: `Meeting ${me.user.name.split(' ')[0]}`, password });
+          close();
+          location.href = `/j/${room.id}?k=${encodeURIComponent(room.moderatorLink.split('k=')[1])}`;
+        } catch (err) { toast(err.message, 'error'); e.target.disabled = false; }
+        return false;
+      },
+    }],
+  });
 }
 
 export function roomLinksModal(room, title = 'Link meeting Anda telah dibuat') {

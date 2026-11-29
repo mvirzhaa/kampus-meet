@@ -12,6 +12,7 @@ import { registerChatbotRoutes } from './chatbot.js';
 import { registerInviteRoutes } from './invites.js';
 import { registerApkRoutes, latestRelease, sendApk } from './apk.js';
 import { registerSpeakerRoutes } from './speakers.js';
+import { registerHandoffRoutes, handoffPage } from './handoff.js';
 import { registerPosterRoutes, sendPosterPage } from './poster.js';
 import { registerRatingRoutes } from './ratings.js';
 import { limiters } from './security.js';
@@ -30,6 +31,7 @@ registerApkRoutes(api);
 registerSpeakerRoutes(api);
 registerPosterRoutes(api);
 registerRatingRoutes(api);
+registerHandoffRoutes(api);
 api.get('/api/health', (req, res) => json(res, 200, { ok: true }));
 
 // Halaman (clean URL → file HTML statis)
@@ -37,7 +39,7 @@ const pages = [
   [/^\/$/, 'index.html'], [/^\/(login|daftar)\/?$/, 'login.html'], [/^\/dashboard\/?$/, 'dashboard.html'], [/^\/admin\/?$/, 'admin.html'],
   [/^\/j\/[a-z-]{6,20}\/?$/, 'join.html'], [/^\/r\/[a-z-]{6,20}\/?$/, 'room.html'], [/^\/rec\/[a-z-]{6,20}\/?$/, 'room.html'],
   [/^\/event\/?$/, 'events.html'], [/^\/event\/[\w-]{3,80}\/?$/, 'event.html'],
-  [/^\/sertifikat\/[\w-]{4,40}\/?$/, 'certificate.html'], [/^\/verifikasi\/[\w-]{4,40}\/?$/, 'verify.html'], [/^\/panduan\/?$/, 'guide.html'], [/^\/m\/pres\/?$/, 'mpres.html'], [/^\/cetak-sertifikat\/\d{1,9}\/?$/, 'certbatch.html'], [/^\/poster\/\d{1,9}\/?$/, 'posteredit.html'],
+  [/^\/sertifikat\/[\w-]{4,40}\/?$/, 'certificate.html'], [/^\/verifikasi\/[\w-]{4,40}\/?$/, 'verify.html'], [/^\/panduan\/?$/, 'guide.html'], [/^\/m\/pres\/?$/, 'mpres.html'], [/^\/cetak-sertifikat\/\d{1,9}\/?$/, 'certbatch.html'], [/^\/poster\/\d{1,9}\/?$/, 'posteredit.html'], [/^\/desain-sertifikat\/[\w-]{3,80}\/?$/, 'certdesign.html'],
 ];
 
 const server = http.createServer(async (req, res) => {
@@ -73,6 +75,7 @@ const server = http.createServer(async (req, res) => {
       if (config.android.downloadUrl) { res.writeHead(302, { Location: config.android.downloadUrl }); return res.end(); }
       throw new HttpError(404, 'Aplikasi Android belum tersedia untuk diunduh.');
     }
+    if (pathname === '/auth/handoff') return await handoffPage(req, res, url);
     // Tautan share poster (meta Open Graph per event → pratinjau gambar di WhatsApp/Facebook)
     const pm = pathname.match(/^\/p\/([\w-]{3,80})\/?$/);
     if (pm) return sendPosterPage(req, res, pm[1]);

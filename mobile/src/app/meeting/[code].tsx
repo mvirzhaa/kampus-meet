@@ -320,9 +320,13 @@ function CallView({ session, m, trPrefs, saveTr, toast, toastMsg, onLeft }: {
         <InfoRow label="ID room" value={session.room.id} />
         <InfoRow label="Peran Anda" value={isMod ? 'Moderator' : 'Peserta'} />
         <InfoRow label="Tautan" value={`${getServer().replace(/^https?:\/\//, '')}/r/${session.room.id}`} />
+        {session.room.password ? <InfoRow label="Password room" value={session.room.password} /> : null}
+        {!session.room.password && session.room.hasPassword ? <InfoRow label="Password room" value="Dilindungi password (hanya pembuat room yang bisa melihatnya)" /> : null}
+        {!session.room.hasPassword ? <InfoRow label="Password room" value="Tanpa password" /> : null}
         <View style={{ flexDirection: 'row', gap: 10 }}>
+          {session.room.password ? <Button small style={{ flex: 1 }} variant="light" icon="key-outline" title="Salin password" onPress={async () => { await Clipboard.setStringAsync(session.room.password!); toast('Password disalin'); }} /> : null}
           <Button small style={{ flex: 1 }} variant="light" icon="copy-outline" title="Salin tautan" onPress={async () => { await Clipboard.setStringAsync(`${getServer()}/r/${session.room.id}`); toast('Tautan disalin'); }} />
-          <Button small style={{ flex: 1 }} icon="share-social-outline" title="Undang" onPress={() => Share.share({ message: `Gabung ke meeting UIKA Meet "${meta.name || session.room.name}"\n${getServer()}/r/${session.room.id}\nID room: ${session.room.id}` })} />
+          <Button small style={{ flex: 1 }} icon="share-social-outline" title="Undang" onPress={() => Share.share({ message: `Gabung ke meeting UIKA Meet "${meta.name || session.room.name}"\n${getServer()}/r/${session.room.id}\nID room: ${session.room.id}${session.room.password ? `\nPassword: ${session.room.password}` : ''}` })} />
         </View>
         {meta.welcome ? <T size={14} color={C.callMuted}>{meta.welcome}</T> : null}
       </Sheet>

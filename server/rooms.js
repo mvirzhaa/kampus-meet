@@ -6,7 +6,7 @@ import { q, now } from './db.js';
 import { HttpError, json, readJson, readBody, parseCookies, setCookie, clientIp } from './http.js';
 import { currentUser, requireUser, requireCsrf } from './auth.js';
 import { lk, participantToken, publishSources, verifyWebhook } from './livekit.js';
-import { roomCode, numericPassword, randomToken, safeEqual, limiters, clean, cleanMultiline, encrypt, decrypt, sha256 } from './security.js';
+import { roomCode, randomToken, safeEqual, limiters, clean, cleanMultiline, encrypt, decrypt, sha256 } from './security.js';
 import { openPresence, closePresence, closeAllPresence, isOnline, presenceSessions, presenceReport } from './presence.js';
 import { normalizeEventPw } from './events.js';
 import { isInvited } from './invites.js';
@@ -184,7 +184,8 @@ function roomInput(b, existing) {
 }
 
 export function createRoomRecord(ownerId, b) {
-  const data = roomInput({ password: numericPassword(6), ...b });
+  // Tanpa password kecuali pembuat memintanya (password acak tersembunyi membingungkan pengguna).
+  const data = roomInput({ ...b });
   let id; do { id = roomCode(); } while (q('SELECT 1 FROM rooms WHERE id = ?').get(id));
   q(`INSERT INTO rooms (id, owner_id, name, welcome, password_enc, attendee_key, moderator_key, allow_guests, mute_on_join, max_participants, scheduled_at, duration_min, created_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
@@ -391,7 +392,9 @@ export function registerRoomRoutes(r) {
 
     json(res, 200, {
       url: config.livekit.publicUrl, token, seat, identity, role, name,
-      room: { id: room.id, name: room.name, isOwner: !!u && u.id === room.owner_id },
+      room: { id: room.id, name: room.name, isOwner: !!u && u.id === room.owner_id, hasPassword: !!room.password_enc,
+        // Pemilik boleh melihat password room di Info meeting; peserta lain tidak.
+        ...(u && (u.id === room.owner_id || u.role === 'admin') && room.password_enc ? { password: decrypt(room.password_enc) } : {}) },
       segmenterModelUrl: config.segmenterModelUrl,
     });
   });

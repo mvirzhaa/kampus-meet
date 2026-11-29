@@ -64,6 +64,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
 // ---------- Tipe data ----------
 export type Me = {
   user: { id: number; email: string; name: string; role: string } | null;
+  can?: { meeting: boolean; event: boolean } | null;
   csrf: string | null;
   app: { name: string; campus: string; allowRegistration: boolean; sso?: { baseUrl: string; moduleId: string } | null };
 };
@@ -72,7 +73,10 @@ export type RoomInfo = {
   scheduledAt: number | null; durationMin: number | null; createdAt: number; lastUsedAt: number | null;
   attendeeLink?: string; moderatorLink?: string; live?: number | null;
 };
+export type Sponsor = { id: string; position: 'tl' | 'tr' | 'br'; name: string; url: string };
 export type EventInfo = {
+  quota?: number; minAttendMin?: number; password?: string | null; signerName?: string; signerTitle?: string;
+  sponsorsEnabled?: boolean; sponsors?: Sponsor[]; certDesign?: { template?: string; els?: Record<string, unknown> } | null; certBgUrl?: string | null; registered?: number;
   id: number; slug: string; title: string; description: string; speaker: string; category: string;
   startsAt: number; endsAt: number; organizer: string; hasPassword: boolean; certificate: boolean;
   joinOpen?: boolean; opensAt?: number; joinLink?: string | null; isOwner?: boolean; attendedMin?: number; certCode?: string | null;
@@ -93,7 +97,7 @@ export type JoinInfo = {
 };
 export type JoinResult = {
   url: string; token: string; seat: string; identity: string; role: 'moderator' | 'viewer'; name: string;
-  room: { id: string; name: string; isOwner: boolean };
+  room: { id: string; name: string; isOwner: boolean; hasPassword?: boolean; password?: string };
 };
 
 /** Ambil kode room & kunci undangan dari ID ("abc-defg-hij") atau tautan (/j/<kode>?k=… atau /r/<kode>). */
@@ -105,4 +109,19 @@ export function parseMeetingInput(input: string): { code: string; key?: string }
   const id = s.toLowerCase().replace(/\s+/g, '');
   if (/^[a-z0-9-]{3,40}$/.test(id)) return { code: id };
   return null;
+}
+
+/** Unggah berkas biner mentah (gambar) dari URI lokal ke endpoint API (mis. logo sponsor, foto narasumber). */
+export async function apiUpload<T = any>(method: string, path: string, uri: string, mime: string, headers: Record<string, string> = {}): Promise<T> {
+  const blob = await (await fetch(uri)).blob();
+  const h: Record<string, string> = { Accept: 'application/json', 'Content-Type': mime, ...headers };
+  if (Platform.OS !== 'web') h['X-Client'] = CLIENT;
+  if (csrf) h['X-CSRF-Token'] = csrf;
+  if (sessionToken) h.Authorization = `Bearer ${sessionToken}`;
+  let res: Response;
+  try { res = await fetch(server + path, { method, headers: h, body: blob, credentials: sessionToken ? 'omit' : 'include' }); }
+  catch { throw new ApiError('Tidak dapat terhubung ke server. Periksa koneksi internet Anda.', 0); }
+  const data = (res.headers.get('content-type') || '').includes('application/json') ? await res.json().catch(() => ({})) : {};
+  if (!res.ok) throw new ApiError((data as { error?: string }).error || `Gagal (${res.status})`, res.status);
+  return data as T;
 }

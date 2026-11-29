@@ -2,7 +2,8 @@
 import React, { useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
-import { Button, Card, Field, Segmented, SwitchRow, T } from '@/components/ui';
+import { Button, Card, Field, Segmented, T } from '@/components/ui';
+import { PasswordChoice, PW_ERROR, initialPw, pwValue, type PwState } from '@/components/PasswordChoice';
 import { api, type RoomInfo } from '@/lib/api';
 import { C } from '@/lib/theme';
 
@@ -18,7 +19,7 @@ export default function Schedule() {
   const [date, setDate] = useState(def.date);
   const [time, setTime] = useState(def.time);
   const [dur, setDur] = useState<'30' | '60' | '90' | '120'>('60');
-  const [pw, setPw] = useState(true);
+  const [pwc, setPwc] = useState<PwState>(initialPw());
   const [busy, setBusy] = useState(false);
 
   async function save() {
@@ -27,9 +28,11 @@ export default function Schedule() {
     if (!m || !t) return Alert.alert('Tanggal/jam tidak valid', 'Gunakan format tanggal TTTT-BB-HH dan jam JJ:MM.');
     const at = Date.UTC(+m[1], +m[2] - 1, +m[3], +t[1], +t[2]) / 1000 - 7 * 3600; // WIB → UTC
     if (at < Date.now() / 1000 - 300) return Alert.alert('Waktu sudah lewat', 'Pilih waktu di masa mendatang.');
+    const password = pwValue(pwc);
+    if (password === null) return Alert.alert('Password meeting', PW_ERROR);
     setBusy(true);
     try {
-      const { room } = await api<{ room: RoomInfo }>('POST', '/api/rooms', { name: name.trim(), scheduledAt: at, durationMin: +dur, ...(pw ? {} : { password: '' }) });
+      const { room } = await api<{ room: RoomInfo }>('POST', '/api/rooms', { name: name.trim(), scheduledAt: at, durationMin: +dur, password });
       router.replace(`/room/${room.id}`);
     } catch (e) { Alert.alert('Gagal menyimpan', (e as Error).message); }
     finally { setBusy(false); }
@@ -45,7 +48,7 @@ export default function Schedule() {
         </View>
         <T w="semibold" size={14} color={C.muted}>Durasi</T>
         <Segmented value={dur} onChange={setDur} options={[{ value: '30', label: '30 m' }, { value: '60', label: '1 jam' }, { value: '90', label: '1,5 j' }, { value: '120', label: '2 jam' }]} />
-        <SwitchRow label="Pakai password" desc="Password 6 angka dibuat otomatis" value={pw} onChange={setPw} />
+        <PasswordChoice value={pwc} onChange={setPwc} />
       </Card>
       <Button title="Simpan Jadwal" icon="checkmark" onPress={save} loading={busy} />
     </ScrollView>

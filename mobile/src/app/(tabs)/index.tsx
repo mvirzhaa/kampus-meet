@@ -5,6 +5,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar, Button, Card, Empty, Sheet, SwitchRow, T, type IconName } from '@/components/ui';
+import { PasswordChoice, PW_ERROR, initialPw, pwValue, type PwState } from '@/components/PasswordChoice';
 import { useAuth } from '@/lib/auth';
 import { api, type RoomInfo } from '@/lib/api';
 import { useInvitations } from '@/lib/invites';
@@ -23,6 +24,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [video, setVideo] = useState(true);
+  const [pwc, setPwc] = useState<PwState>(initialPw());
   const [starting, setStarting] = useState(false);
   const [np, setNp] = useState(nextPrayer());
 
@@ -39,11 +41,13 @@ export default function Home() {
 
   async function startNew() {
     if (!me?.user) return router.push('/login');
+    const password = pwValue(pwc);
+    if (password === null) return Alert.alert('Password meeting', PW_ERROR);
     setStarting(true);
     try {
-      const { room } = await api<{ room: RoomInfo }>('POST', '/api/rooms', { name: `Meeting ${me.user.name}` });
+      const { room } = await api<{ room: RoomInfo }>('POST', '/api/rooms', { name: `Meeting ${me.user.name}`, password });
       await joinMeeting({ code: room.id, name: me.user.name, audio: true, video });
-      setNewOpen(false);
+      setNewOpen(false); setPwc(initialPw());
       router.push(`/meeting/${room.id}`);
     } catch (e) { Alert.alert('Tidak bisa memulai meeting', (e as Error).message); }
     finally { setStarting(false); }
@@ -125,7 +129,8 @@ export default function Home() {
 
       <Sheet visible={newOpen} onClose={() => setNewOpen(false)} title="Meeting Baru">
         <SwitchRow label="Video aktif" desc="Kamera langsung menyala saat masuk" value={video} onChange={setVideo} />
-        <T size={13.5} color={C.muted}>Room baru dibuat dengan ID & password otomatis. Bagikan tautan undangan dari menu Info di dalam meeting.</T>
+        <PasswordChoice value={pwc} onChange={setPwc} />
+        <T size={13.5} color={C.muted}>Room baru dibuat dengan ID otomatis. Bagikan tautan undangan dan lihat password dari menu Info di dalam meeting.</T>
         <Button title="Mulai Meeting" icon="videocam" onPress={startNew} loading={starting} />
       </Sheet>
     </SafeAreaView>

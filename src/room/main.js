@@ -54,7 +54,7 @@ async function freshToken() {
   return data;
 }
 
-Object.assign(store, { code, seat: join.seat, identity: join.identity, role: join.role, name: join.name, isOwner: !!join.room?.isOwner, segmenterModelUrl: join.segmenterModelUrl });
+Object.assign(store, { code, seat: join.seat, identity: join.identity, role: join.role, name: join.name, isOwner: !!join.room?.isOwner, hasPassword: !!join.room?.hasPassword, roomPassword: join.room?.password || '', segmenterModelUrl: join.segmenterModelUrl });
 document.title = `${join.room?.name || 'Meeting'} — Meeting`;
 
 function applyMeta(raw) {

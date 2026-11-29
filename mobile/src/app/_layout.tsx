@@ -66,6 +66,10 @@ function Root() {
       <Stack.Screen name="room/[code]" options={{ title: 'Detail Meeting' }} />
       <Stack.Screen name="event/[slug]" options={{ title: 'Detail Event' }} />
       <Stack.Screen name="event/invites" options={{ title: 'Undangan Peserta' }} />
+      <Stack.Screen name="event/form" options={{ title: 'Buat Event' }} />
+      <Stack.Screen name="event/speakers" options={{ title: 'Narasumber & Sertifikat' }} />
+      <Stack.Screen name="event/people" options={{ title: 'Peserta & Ulasan' }} />
+      <Stack.Screen name="web" options={{ title: 'Editor' }} />
       <Stack.Screen name="fitri" options={{ title: 'Fitri' }} />
       <Stack.Screen name="sertifikat" options={{ title: 'Sertifikat Saya' }} />
       <Stack.Screen name="prayer" options={{ title: 'Jadwal Salat & Azan', presentation: 'modal' }} />

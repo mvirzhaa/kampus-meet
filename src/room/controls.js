@@ -317,8 +317,9 @@ function infoModal() {
   modal({ title: 'Info room', body: h('div', { class: 'links' },
     h('div', { class: 'link-row' }, h('label', { text: 'Nama' }), h('div', { class: 'link-box' }, h('code', { text: store.meta.name }))),
     h('div', { class: 'link-row' }, h('label', { text: 'ID Room' }), h('div', { class: 'link-box' }, h('code', { text: store.code }), h('button', { class: 'icon-btn', onclick: () => copyText(store.code) }, icon('copy', 18)))),
-    h('div', { class: 'link-row' }, h('label', { text: 'Link gabung (peserta tetap memerlukan password room)' }), h('div', { class: 'link-box' }, h('code', { text: `${location.origin}/j/${store.code}` }), h('button', { class: 'icon-btn', onclick: () => copyText(`${location.origin}/j/${store.code}`) }, icon('copy', 18)))),
-    store.isOwner ? h('p', { style: { fontSize: '13px', color: '#718096' }, text: 'Link moderator & peserta (tanpa password) tersedia di Dasbor → Meeting Saya → Undang.' }) : null) });
+    store.roomPassword ? h('div', { class: 'link-row' }, h('label', { text: 'Password room' }), h('div', { class: 'link-box' }, h('code', { text: store.roomPassword }), h('button', { class: 'icon-btn', onclick: () => copyText(store.roomPassword, 'Password tersalin') }, icon('copy', 18)))) : null,
+    h('div', { class: 'link-row' }, h('label', { text: store.hasPassword ? 'Link gabung (peserta tetap memerlukan password room)' : 'Link gabung (tanpa password)' }), h('div', { class: 'link-box' }, h('code', { text: `${location.origin}/j/${store.code}` }), h('button', { class: 'icon-btn', onclick: () => copyText(`${location.origin}/j/${store.code}`) }, icon('copy', 18)))),
+    store.isOwner ? h('p', { style: { fontSize: '13px', color: '#718096' }, text: 'Link moderator & peserta (tanpa password) tersedia di Dasbor → Meeting Saya → Undang.' }) : (store.hasPassword ? h('p', { style: { fontSize: '13px', color: '#718096' }, text: 'Meeting ini berpassword. Minta password kepada penyelenggara.' }) : null)) });
 }
 
 function shortcutsModal() {

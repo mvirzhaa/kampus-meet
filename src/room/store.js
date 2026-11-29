@@ -8,6 +8,7 @@ export const store = {
   dataSaver: false,
   sounds: true,
   isOwner: false,
+  hasPassword: false, roomPassword: '',
   segmenterModelUrl: '',
 };
 

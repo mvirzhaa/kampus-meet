@@ -70,6 +70,9 @@ export default function Events() {
     <ScrollView contentContainerStyle={{ padding: 18, gap: 12 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} colors={[C.primary]} />}>
       <Segmented value={tab} onChange={(v) => { setTab(v); setList(null); setInv(null); }} options={options} />
 
+      {tab === 'mine' && me?.can?.event !== false ? <Button title="Buat Event" icon="add-circle-outline" onPress={() => router.push('/event/form')} /> : null}
+      {tab === 'mine' && me?.can?.event === false ? <Card><T size={13.5} color={C.muted}>Akun Anda belum diizinkan membuat event. Hubungi admin kampus.</T></Card> : null}
+
       {tab === 'invited' ? (
         <>
           {inv && !inv.length ? <Card><Empty icon="mail-open-outline" text="Belum ada undangan event untuk Anda." /></Card> : null}
@@ -93,7 +96,7 @@ export default function Events() {
         </>
       ) : (
         <>
-          {list && !list.length ? <Card><Empty icon="ribbon-outline" text={tab === 'mine' ? 'Anda belum menyelenggarakan event. Event dibuat dari versi web.' : tab === 'upcoming' ? 'Belum ada event mendatang.' : 'Belum ada event yang selesai.'} /></Card> : null}
+          {list && !list.length ? <Card><Empty icon="ribbon-outline" text={tab === 'mine' ? 'Anda belum menyelenggarakan event. Ketuk “Buat Event” untuk memulai.' : tab === 'upcoming' ? 'Belum ada event mendatang.' : 'Belum ada event yang selesai.'} /></Card> : null}
           {(list || []).map(e => (
             <EventCard key={e.id} e={e} extra={tab === 'mine' && e.endsAt > now ? (
               <Button small variant="ghost" title={`Kelola undangan${e.invites ? ` (${e.invites})` : ''}`} icon="person-add-outline" style={{ marginTop: 6 }}

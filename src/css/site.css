@@ -888,3 +888,14 @@ td.num, .tbl .num { font-variant-numeric: tabular-nums; }
 .rt-grid > .section-card { margin: 0; }
 .rt-dist.big { max-width: none; gap: 10px; margin-top: 10px; } .rt-dist.big .rt-bar { font-size: 15px; grid-template-columns: 40px 1fr 40px; } .rt-dist.big .rt-bar i { height: 14px; }
 #rt-list .rt-item { padding: 12px 0; }
+
+/* Pilihan password room (opsional) */
+.pw-row { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.pw-row[hidden] { display: none; }
+.pw-row input { flex: 1; font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .12em; }
+
+/* Halaman mandiri desain sertifikat (WebView aplikasi) */
+.cdp-page { background: var(--bg, #f3f7f5); }
+.cdp { max-width: 760px; margin: 0 auto; padding: 18px 16px 40px; display: grid; gap: 14px; }
+.cdp h2 { margin: 0; }
+.cdp-prev { background: #fff; border-radius: 14px; padding: 10px; box-shadow: 0 6px 22px rgba(4,40,31,.08); }
