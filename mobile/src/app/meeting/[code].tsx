@@ -35,7 +35,7 @@ import { askRatingAfterMeeting } from '@/lib/rating';
 import { fmtClock } from '@/lib/format';
 import { C, F } from '@/lib/theme';
 
-type TrPrefs = { lang: 'id-ID' | 'en-US'; to: Lang2 | ''; cc: boolean; orig: boolean; mine: boolean };
+type TrPrefs = { lang: 'id-ID' | 'en-US'; to: Lang2 | ''; cc: boolean; orig: boolean; mine: boolean; guard?: boolean };
 type SheetName = 'people' | 'chat' | 'more' | 'tr' | 'info' | 'bo' | null;
 
 export default function MeetingScreen() {
@@ -115,10 +115,30 @@ function CallView({ session, m, trPrefs, saveTr, toast, toastMsg, onLeft }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheet]);
 
+  // Penyaring gema: pengenal suara Android mendengar mikrofon mentah, sehingga suara peserta lain dari speaker HP
+  // bisa ikut dikenali seolah ucapan saya. Server LiveKit menilai "sedang berbicara" dari audio yang SUDAH
+  // diredam gemanya, jadi kalimat hanya dicatat bila saya memang terdeteksi berbicara selama kalimat itu.
+  const localTalking = speakingList.some(p => p.isLocal);
+  const talk = useRef({ now: false, lastAt: 0, uStart: 0, hinted: false });
+  useEffect(() => { talk.current.now = localTalking; talk.current.lastAt = Date.now(); }, [localTalking]);
+  const heardMe = (since: number) => talk.current.now || talk.current.lastAt >= since;
+  const onInterimGuarded = useCallback((text: string, lang: string) => {
+    if (!talk.current.uStart) talk.current.uStart = Date.now();
+    if (trPrefs.guard === false || heardMe(Date.now() - 2500)) m.myInterim(text, lang);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [m.myInterim, trPrefs.guard]);
+  const onFinalGuarded = useCallback((text: string, lang: string) => {
+    const since = (talk.current.uStart || Date.now() - 3000) - 1500;   // jeda deteksi server ± 1 detik
+    talk.current.uStart = 0;
+    if (trPrefs.guard === false || heardMe(since)) { m.myFinal(text, lang); return; }
+    if (!talk.current.hinted) { talk.current.hinted = true; toast('Suara dari speaker (peserta lain) tidak dicatat sebagai ucapan Anda. Pakai headset untuk hasil terbaik.'); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [m.myFinal, m.myInterim, trPrefs.guard]);
+
   // Transkripsi ucapan saya (hanya saat mikrofon menyala & moderator mengaktifkan transkripsi)
   const tr = useTranscriber({
     enabled: !!meta.transcribe && isMicrophoneEnabled && trPrefs.mine && m.conn === ConnectionState.Connected,
-    lang: trPrefs.lang, onInterim: m.myInterim, onFinal: m.myFinal,
+    lang: trPrefs.lang, onInterim: onInterimGuarded, onFinal: onFinalGuarded,
   });
   // Siapkan model terjemahan arah ucapan saya (mis. English → Indonesia) sebelum kalimat pertama,
   // supaya terjemahan yang dibagikan ke peserta web tidak hilang saat model masih diunduh.
@@ -485,6 +505,7 @@ function TranscriptSheet({ visible, onClose, meta, isMod, prefs, save, status, e
       <SwitchRow dark label="Tampilkan teks langsung (CC)" value={prefs.cc} onChange={(v) => save({ ...prefs, cc: v })} />
       <SwitchRow dark label="Tampilkan juga teks asli" desc="Teks asli di atas terjemahannya" value={prefs.orig} onChange={(v) => save({ ...prefs, orig: v })} />
       <SwitchRow dark label="Transkripsikan ucapan saya" desc={micOn ? (status === 'listening' ? '● Mendengarkan…' : status === 'starting' ? 'Menyiapkan pengenal suara…' : 'Aktif saat transkripsi room berjalan') : 'Nyalakan mikrofon untuk ikut ditranskripsi'} value={prefs.mine} onChange={(v) => save({ ...prefs, mine: v })} />
+      <SwitchRow dark label="Saring suara dari speaker" desc="Suara peserta lain yang keluar dari speaker HP tidak dicatat sebagai ucapan Anda" value={prefs.guard !== false} onChange={(v) => save({ ...prefs, guard: v })} />
       {err ? <T size={13} color="#FCA5A5">{err}</T> : null}
       {!hasDeviceTranslate ? <T size={12.5} color={C.callMuted}>Penerjemah di perangkat tidak tersedia pada build ini; terjemahan memakai server kampus bila diaktifkan admin.</T>
         : prefs.to ? <T size={12.5} color={C.callMuted}>Terjemahan berjalan di perangkat (Google ML Kit). Model bahasa ±30 MB diunduh sekali saat pertama dipakai.</T> : null}

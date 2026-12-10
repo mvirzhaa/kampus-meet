@@ -9,6 +9,7 @@ import { initPresentation } from './presentation.js';
 import { initControls, audioModal, resumeAfterSwitch } from './controls.js';
 import { initBreakout, goRoom } from './breakout.js';
 import { initTranscript } from './transcript.js';
+import { initPip } from './pip.js';
 
 const $ = (s) => document.querySelector(s);
 hydrateIcons();
@@ -159,6 +160,7 @@ else try {
   initPresentation();
   initControls(room);
   initTranscript();
+  initPip();
   initBreakout();
   import('../shared/azan.js').then(m => m.initAzan()).catch(() => {});
   hideOverlay();

@@ -2,6 +2,7 @@
 import { RoomEvent, Track, ConnectionQuality } from 'livekit-client';
 import { h, icon, initials, toast } from '../shared/common.js';
 import { store, on, emit, isMod, isPresenter, roleOf, allParticipants, colorFor, participant, meetApi } from './store.js';
+import { openPip, pipSupported } from './pip.js';
 
 const $ = (s) => document.querySelector(s);
 const tiles = new Map(); // identity -> { el, video, attached }
@@ -232,7 +233,7 @@ function spotChanged() {
   } else toast(`${p.name} sedang disorot. Klik tombol layar penuh untuk menonton lebih besar.`, 'info', 5000);
 }
 
-let screenEl = null; let screenTrack = null;
+let screenEl = null; let screenTrack = null; let selfPanel = null;
 function renderScreen(sharer) {
   const view = $('#screen-view');
   view.hidden = !sharer;
@@ -243,7 +244,22 @@ function renderScreen(sharer) {
       if (pub && !pub.isSubscribed) pub.setSubscribed(true);
     }
   }
-  const track = sharer?.pub.track || null;
+  // Layar saya sendiri TIDAK diputar di halaman ini: bila yang dibagikan seluruh layar/jendela browser,
+  // pratinjaunya ikut tertangkap lagi dan muncul berulang tanpa ujung (efek cermin). Peserta lain tetap
+  // melihat layar saya secara normal.
+  const mine = !!sharer && sharer.p === store.room.localParticipant;
+  const track = mine ? null : (sharer?.pub.track || null);
+  view.classList.toggle('self-share', mine);
+  if (mine && !selfPanel) {
+    selfPanel = h('div', { class: 'screen-self' },
+      icon('monitor-up', 40),
+      h('strong', { text: 'Anda sedang berbagi layar' }),
+      h('p', { text: 'Pratinjau disembunyikan agar layar tidak tampil berulang di dalam layar. Peserta lain melihat layar Anda seperti biasa.' }),
+      h('div', { class: 'screen-self-actions' },
+        pipSupported() ? h('button', { class: 'btn btn-sm screen-pip', type: 'button', onClick: () => openPip() }, icon('minimize', 16), 'Jendela mengambang') : null,
+        h('button', { class: 'btn btn-danger btn-sm', type: 'button', onClick: () => document.getElementById('btn-screen')?.click() }, icon('monitor-x', 16), 'Hentikan berbagi')));
+    view.prepend(selfPanel);
+  } else if (!mine && selfPanel) { selfPanel.remove(); selfPanel = null; }
   if (track !== screenTrack) {
     if (screenTrack && screenEl) screenTrack.detach(screenEl);
     screenEl?.remove(); screenEl = null;

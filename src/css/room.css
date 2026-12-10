@@ -447,3 +447,13 @@ input[type=range] { padding: 0; accent-color: #047857; }
 .ov-box .rt-star { color: #3d5a50; } .ov-box .rt-star.on { color: #f5b301; }
 .ov-box .rt textarea { background: #0e1a16; color: #e7f2ed; border-color: #2b3f38; }
 .ov-box .rt-mine { background: rgba(16, 185, 129, .12); } .ov-box .rt-mine span { color: #e7f2ed; }
+
+/* Berbagi layar milik sendiri: panel pengganti pratinjau (mencegah efek cermin tak berujung) */
+.screen-view.self-share .screen-label, .screen-view.self-share .screen-full { display: none; }
+.screen-self { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; color: #fff; padding: 24px; max-width: 440px; }
+.screen-self strong { font-size: 18px; }
+.screen-self p { margin: 0; font-size: 13.5px; line-height: 1.5; color: rgba(255, 255, 255, .75); }
+.screen-self-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+.screen-self svg { opacity: .85; }
+.screen-self .screen-pip { background: rgba(255, 255, 255, .14); color: #fff; }
+.screen-self .screen-pip:hover { background: rgba(255, 255, 255, .22); }

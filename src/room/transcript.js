@@ -15,6 +15,7 @@ import { h, icon, toast, confirmDialog, getMe, modal } from '../shared/common.js
 import { store, on, emit, isMod, nameOf, meetApi } from './store.js';
 import { send, str, leaderIdentity } from './bus.js';
 import { transcriptPdf, transcriptDocx, saveBlob } from '../shared/export.js';
+import { initVoiceGate, gateReady, voiceMs, recentVoice, srTrack } from './voicegate.js';
 
 const $ = (s) => document.querySelector(s);
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -29,6 +30,21 @@ let lang = LANGS[prefs.lang] ? prefs.lang : 'id-ID'; // bahasa ucapan saya (bawa
 let ccOn = prefs.cc !== false;
 let trTo = TR_NAMES[prefs.to] ? prefs.to : '';      // terjemahkan ke ('' = tidak)
 let ccBoth = !!prefs.ccBoth;
+// Saring suara dari speaker (anti-gema): ucapan peserta lain yang tertangkap mikrofon saya tidak dicatat atas nama saya
+let echoGuard = prefs.guard !== false;
+let guardHinted = false;
+const guardOn = () => echoGuard && gateReady();
+// Kalimat dianggap ucapan saya bila jalur mikrofon (sudah bebas gema) berisi suara selama kalimat itu diucapkan.
+function heardMe(uStart) {
+  const now = performance.now();
+  const t0 = (uStart || now - 2500) - 800;          // pengenal suara terlambat ±0,3–1 detik dari audio
+  const need = Math.min(350, Math.max(120, (now - t0) * 0.2));
+  return voiceMs(t0, now) >= need;
+}
+function guardDropped() {
+  if (guardHinted) return; guardHinted = true;
+  toast('Suara dari speaker (peserta lain) tidak dicatat sebagai ucapan Anda. Bila ucapan Anda sendiri ikut terlewat, matikan "Saring suara dari speaker" di pengaturan transkripsi. Headset memberi hasil terbaik.', 'info', 9000);
+}
 
 const lines = [];            // { id, cid, identity, name, lang, text, ts, trs: { en?, id? }, shared: Set, el? }
 const byId = new Map();      // id -> line
@@ -77,15 +93,22 @@ async function start() {
   mode = local ? 'lokal' : 'online';
   rec = r;
   let lastInterimSent = 0;
+  let uStart = 0;                                 // saat teks sementara pertama kalimat ini muncul
   r.onresult = (e) => {
     if (rec !== r) return;
     let partial = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const res = e.results[i]; const text = res[0].transcript.trim();
       if (!text) continue;
-      if (res.isFinal) finalText(text, l); else partial += (partial ? ' ' : '') + text;
+      if (res.isFinal) {
+        const mine = !guardOn() || heardMe(uStart);
+        uStart = 0;
+        if (mine) finalText(text, l); else { clearInterim(store.identity, true); guardDropped(); }
+      } else { if (!uStart) uStart = performance.now(); partial += (partial ? ' ' : '') + text; }
     }
     failures = 0;
+    // Teks sementara hanya ditampilkan/dikirim bila suara saya memang sedang terdengar
+    if (partial && guardOn() && !recentVoice(1500)) { clearInterim(store.identity, true); partial = ''; }
     if (partial) {
       setInterim(store.identity, partial, l);
       const t = performance.now();
@@ -106,6 +129,7 @@ async function start() {
     renderStatus();
   };
   r.onend = () => {
+    try { r._km_track?.stop(); } catch { /* abaikan */ }
     if (rec !== r) return;                        // pengenal lama (mis. setelah ganti bahasa): abaikan
     running = false; rec = null;
     clearInterim(store.identity, true);
@@ -117,7 +141,11 @@ async function start() {
     }
     renderStatus();
   };
-  try { lastStart = performance.now(); r.start(); }
+  // Beri pengenal suara jalur mikrofon yang sudah diredam gemanya (Chrome versi baru). Browser lama
+  // mengabaikan argumen ini dan memakai mikrofon langsung — penyaring di onresult tetap bekerja.
+  const trk = echoGuard ? srTrack() : null;
+  r._km_track = trk;
+  try { lastStart = performance.now(); if (trk) { try { r.start(trk); } catch { trk.stop(); r._km_track = null; r.start(); } } else r.start(); }
   catch {
     // Pengenal sebelumnya belum benar-benar dilepas browser → coba lagi sebentar lagi
     running = false; rec = null; failures++;
@@ -129,7 +157,7 @@ function stop() {
   clearTimeout(restartTimer);
   gen++;
   const r = rec; rec = null; running = false;
-  if (r) { try { r.abort(); } catch { /* abaikan */ } }
+  if (r) { try { r.abort(); } catch { /* abaikan */ } try { r._km_track?.stop(); } catch { /* abaikan */ } }
   clearInterim(store.identity, true); renderStatus();
 }
 function sync() { wanted = shouldRun(); if (wanted) start(); else stop(); }
@@ -565,7 +593,9 @@ function transcribeDialog() {
   const dst = h('select', {}, [['', 'Tidak diterjemahkan'], ['en', 'English'], ['id', 'Bahasa Indonesia']].map(([v, t]) => h('option', { value: v, text: t, selected: v === trTo })));
   const cc = h('input', { type: 'checkbox', checked: ccOn });
   const both = h('input', { type: 'checkbox', checked: ccBoth });
+  const guard = h('input', { type: 'checkbox', checked: echoGuard });
   const apply = () => {
+    if (echoGuard !== guard.checked) { echoGuard = guard.checked; prefs.guard = echoGuard; savePrefs(); stop(); failures = 0; setTimeout(sync, 350); }
     const ls = $('#tr-lang'); if (ls.value !== src.value) { ls.value = src.value; ls.dispatchEvent(new Event('change')); }
     const ts = $('#tr-to'); if (ts.value !== dst.value) { ts.value = dst.value; ts.dispatchEvent(new Event('change')); }
     const tb = $('#tr-both'); if (tb.checked !== both.checked) { tb.checked = both.checked; tb.dispatchEvent(new Event('change')); }
@@ -576,7 +606,8 @@ function transcribeDialog() {
       h('div', { class: 'field' }, h('label', { text: 'Bahasa asal (ucapan saya)' }), src),
       h('div', { class: 'field' }, h('label', { text: 'Bahasa tujuan (terjemahan)' }), dst)),
     h('label', { class: 'check', style: { marginBottom: '8px' } }, cc, 'Tampilkan teks langsung (CC) di layar'),
-    h('label', { class: 'check' }, both, 'CC juga menampilkan teks asli di bawah terjemahan'),
+    h('label', { class: 'check', style: { marginBottom: '8px' } }, both, 'CC juga menampilkan teks asli di bawah terjemahan'),
+    h('label', { class: 'check' }, guard, 'Saring suara dari speaker (anti-gema) — suara peserta lain yang tertangkap mikrofon saya tidak dicatat atas nama saya'),
     h('p', { class: 'tr-note', text: on_
       ? 'Pengaturan ini hanya berlaku untuk Anda. Peserta lain bisa memilih bahasanya sendiri lewat tombol "Transkripsi aktif".'
       : 'Ucapan setiap peserta yang menyalakan mikrofon akan diubah menjadi teks beserta namanya dan disimpan sebagai notulen. Semua peserta melihat tanda "Transkripsi aktif" dan dapat memilih bahasa terjemahannya masing-masing.' }));
@@ -593,6 +624,7 @@ function transcribeDialog() {
 
 // ==================== Inisialisasi ====================
 export function initTranscript() {
+  initVoiceGate();
   const sel = $('#tr-lang'); sel.value = lang;
   sel.addEventListener('change', () => {
     lang = sel.value; prefs.lang = lang; savePrefs();
