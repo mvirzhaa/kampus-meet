@@ -143,7 +143,8 @@ async function recordings(room) {
           r.startedBy ? h('span', {}, icon('user', 15), r.startedBy) : null,
           r.error && r.status !== 'uploaded' ? h('span', { style: { color: '#b23a3a' } }, icon('alert', 15), r.error) : null)),
       h('div', { class: 'acts' },
-        r.fileLink ? h('a', { class: 'btn btn-primary btn-sm', href: r.fileLink, target: '_blank', rel: 'noopener' }, icon('video', 16), 'Putar') : null,
+        r.downloadLink ? h('a', { class: 'btn btn-primary btn-sm', href: r.downloadLink, target: '_blank', rel: 'noopener' }, icon('download', 16), 'Unduh') : null,
+        r.fileLink ? h('a', { class: `btn ${r.downloadLink ? 'btn-ghost' : 'btn-primary'} btn-sm`, href: r.fileLink, target: '_blank', rel: 'noopener' }, icon('video', 16), 'Putar') : null,
         r.folderLink ? h('a', { class: 'btn btn-ghost btn-sm', href: r.folderLink, target: '_blank', rel: 'noopener' }, 'Folder') : null,
         r.status === 'failed' || r.status === 'pending_upload' ? h('button', { class: 'btn btn-ghost btn-sm', onclick: async () => {
           try { await api('POST', `/api/rooms/${room.id}/recordings/${r.id}/retry`); toast('Unggah diulang', 'success'); m.close(); recordings(room); } catch (e) { toast(e.message, 'error'); }
@@ -216,6 +217,21 @@ async function loadIntegrations() {
 }
 
 // ---------- Transkrip (notulen otomatis) ----------
+const trFmt = (t) => new Date(t * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).replace(/\./g, ':');
+const trTag = (lg) => lg === 'en-US' ? 'EN' : 'ID';
+const trText = (room, lines, session) => `Transkrip otomatis — ${room.name}\nRoom: ${room.id}\nSesi: ${fmtDateTime(lines[0]?.ts || session)}\n\n` + lines.map(l => `[${trFmt(l.ts)}] ${l.name}${l.user_id ? '' : ' (tamu)'} (${trTag(l.lang)}): ${l.text}` + (l.tr_text ? `\n           [${trTag(l.tr_lang)}] ${l.tr_text}` : '')).join('\n');
+const trInfo = (room, lines) => ({ app: me.app.name, campus: me.app.campus, title: room.name, roomId: room.id,
+  lines: lines.map(l => ({ ts: l.ts, name: l.name + (l.user_id ? '' : ' (tamu)'), lang: l.lang, text: l.text, trLang: l.tr_text ? l.tr_lang : null, trText: l.tr_text || null })) });
+const trBase = (room, session) => `transkrip-${room.id}-${new Date(session * 1000).toISOString().slice(0, 10)}`;
+/** Unduh transkrip satu sesi: fmt = 'pdf' | 'docx' | 'txt'. */
+async function downloadTranscript(room, session, fmt) {
+  const { lines } = await api('GET', `/api/rooms/${room.id}/transcripts?session=${session}`);
+  if (!lines.length) throw new Error('Sesi ini tidak berisi transkrip.');
+  const base = trBase(room, session);
+  if (fmt === 'txt') return saveBlob(new Blob([trText(room, lines, session)], { type: 'text/plain;charset=utf-8' }), base + '.txt');
+  saveBlob(fmt === 'docx' ? await transcriptDocx(trInfo(room, lines)) : await transcriptPdf(trInfo(room, lines)), `${base}.${fmt}`);
+}
+
 async function transcripts(room, pick) {
   let data;
   try { data = await api('GET', `/api/rooms/${room.id}/transcripts${pick ? `?session=${pick}` : ''}`); } catch (e) { return toast(e.message, 'error'); }
@@ -224,14 +240,13 @@ async function transcripts(room, pick) {
   }
   const session = pick || data.sessions[0].session;
   if (!pick) { try { data = { ...data, ...(await api('GET', `/api/rooms/${room.id}/transcripts?session=${session}`)) }; } catch (e) { return toast(e.message, 'error'); } }
-  const fmt = (t) => new Date(t * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).replace(/\./g, ':');
+  const fmt = trFmt;
   const sel = h('select', { style: { maxWidth: '100%' }, onchange: () => { m.close(); transcripts(room, +sel.value); } },
     data.sessions.map(x => h('option', { value: x.session, selected: x.session === session, text: `${fmtDateTime(x.first)} · ${x.n} kalimat` })));
-  const tag = (lg) => lg === 'en-US' ? 'EN' : 'ID';
-  const text = () => `Transkrip otomatis — ${room.name}\nRoom: ${room.id}\nSesi: ${fmtDateTime(data.lines[0]?.ts || session)}\n\n` + data.lines.map(l => `[${fmt(l.ts)}] ${l.name}${l.user_id ? '' : ' (tamu)'} (${tag(l.lang)}): ${l.text}` + (l.tr_text ? `\n           [${tag(l.tr_lang)}] ${l.tr_text}` : '')).join('\n');
-  const expInfo = () => ({ app: me.app.name, campus: me.app.campus, title: room.name, roomId: room.id,
-    lines: data.lines.map(l => ({ ts: l.ts, name: l.name + (l.user_id ? '' : ' (tamu)'), lang: l.lang, text: l.text, trLang: l.tr_text ? l.tr_lang : null, trText: l.tr_text || null })) });
-  const base = `transkrip-${room.id}-${new Date(session * 1000).toISOString().slice(0, 10)}`;
+  const tag = trTag;
+  const text = () => trText(room, data.lines, session);
+  const expInfo = () => trInfo(room, data.lines);
+  const base = trBase(room, session);
   const speakers = [...new Set(data.lines.map(l => l.name))];
   const body = h('div', {},
     h('div', { class: 'field' }, h('label', { text: 'Sesi meeting' }), sel),
@@ -253,6 +268,46 @@ async function transcripts(room, pick) {
       try { saveBlob(await transcriptPdf(expInfo()), base + '.pdf'); } catch (e) { toast('Gagal membuat PDF: ' + e.message, 'error'); }
       ev.target.disabled = false; return false;
     } }] });
+}
+
+// ---------- Rekaman & transkrip event ----------
+/** Satu tempat untuk mengunduh semua rekaman dan transkrip room event. */
+async function eventArchive(e) {
+  const room = { id: e.roomId, name: e.title };
+  let rec, tr;
+  try { [rec, tr] = await Promise.all([api('GET', `/api/rooms/${room.id}/recordings`), api('GET', `/api/rooms/${room.id}/transcripts`)]); }
+  catch (err) { return toast(err.message, 'error'); }
+  const busy = (fn) => async (ev) => {
+    const b = ev.currentTarget; b.disabled = true;
+    try { await fn(); } catch (err) { toast(err.message, 'error'); } finally { b.disabled = false; }
+  };
+  const recList = rec.recordings.length ? h('div', { class: 'room-list' }, rec.recordings.map(r => {
+    const [label, cls] = REC_STATUS[r.status] || [r.status, 'gray'];
+    return h('div', { class: 'room-item' },
+      h('div', {}, h('h3', {}, fmtDateTime(r.startedAt), h('span', { class: `pill ${cls}`, text: label + (r.progress != null ? ` ${r.progress}%` : '') })),
+        h('div', { class: 'meta' },
+          r.durationSec ? h('span', {}, icon('clock', 15), hms(r.durationSec)) : null,
+          r.size ? h('span', {}, icon('file', 15), `${(r.size / 1048576).toFixed(0)} MB`) : null,
+          r.error && r.status !== 'uploaded' ? h('span', { style: { color: '#b23a3a' } }, icon('alert', 15), r.error) : null)),
+      h('div', { class: 'acts' },
+        r.downloadLink ? h('a', { class: 'btn btn-primary btn-sm', href: r.downloadLink, target: '_blank', rel: 'noopener' }, icon('download', 16), 'Unduh') : null,
+        r.fileLink ? h('a', { class: 'btn btn-ghost btn-sm', href: r.fileLink, target: '_blank', rel: 'noopener' }, icon('video', 16), 'Putar') : null,
+        !r.fileLink && r.status !== 'uploaded' ? h('small', { class: 'ev-meta', text: 'Tautan unduh tersedia setelah tersimpan di Google Drive.' }) : null));
+  })) : h('p', { class: 'ev-meta', text: rec.mode === 'egress' ? 'Belum ada rekaman. Klik "Mulai rekam" di dalam ruang meeting event; hasilnya otomatis diunggah ke Google Drive.' : 'Perekaman server belum diaktifkan admin. Rekaman dari browser moderator langsung tersimpan di komputer yang merekam.' });
+  const trList = tr.sessions.length ? h('div', { class: 'room-list' }, tr.sessions.map(x => h('div', { class: 'room-item' },
+    h('div', {}, h('h3', {}, fmtDateTime(x.first)),
+      h('div', { class: 'meta' }, h('span', {}, icon('audio-lines', 15), `${x.n} kalimat`), x.last > x.first ? h('span', {}, icon('clock', 15), hms(x.last - x.first)) : null)),
+    h('div', { class: 'acts' },
+      h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: busy(() => downloadTranscript(room, x.session, 'pdf')) }, icon('download', 16), 'PDF'),
+      h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: busy(() => downloadTranscript(room, x.session, 'docx')) }, 'Word'),
+      h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: busy(() => downloadTranscript(room, x.session, 'txt')) }, 'TXT'),
+      h('button', { class: 'btn btn-ghost btn-sm', type: 'button', title: 'Lihat isi transkrip', onclick: () => { m.close(); transcripts(room, x.session); } }, icon('eye', 16)))))) :
+    h('p', { class: 'ev-meta', text: 'Belum ada transkrip. Moderator dapat mengaktifkan transkripsi dari tombol "Mulai transkripsi" di dalam ruang meeting event.' });
+  const m = modal({ title: `Rekaman & Transkrip — ${e.title}`, wide: true, body: h('div', { class: 'ev-archive' },
+    h('h3', { class: 'ev-archive-h' }, icon('record', 18), `Rekaman (${rec.recordings.length})`), recList,
+    h('h3', { class: 'ev-archive-h' }, icon('audio-lines', 18), `Transkrip (${tr.sessions.length} sesi)`), trList,
+    tr.retentionDays && tr.sessions.length ? h('small', { class: 'ev-meta', text: `Transkrip otomatis dihapus setelah ${tr.retentionDays} hari. Unduh untuk arsip.` }) : null),
+  actions: [{ label: 'Muat ulang', onClick: () => { m.close(); eventArchive(e); } }, { label: 'Tutup', cls: 'btn-primary' }] });
 }
 
 // ---------- Event ----------
@@ -289,6 +344,7 @@ function eventItem(e, own) {
       own ? h('button', { class: 'btn btn-ghost btn-sm', title: 'Ubah event', 'aria-label': 'Ubah event', onclick: () => eventForm(e).catch(err => toast(err.message, 'error')) }, icon('pencil', 16)) : null,
       own ? h('button', { class: 'btn btn-ghost btn-sm', title: 'Undang peserta (email & notifikasi aplikasi)', 'aria-label': 'Undang peserta', onclick: () => inviteManager(e, { onClose: (changed) => { if (changed) loadEvents(); } }) }, icon('user-plus', 16), 'Undang') : null,
       own ? h('a', { class: 'btn btn-ghost btn-sm', href: `/poster/${e.id}`, title: 'Rancang & bagikan poster event', 'aria-label': 'Poster event' }, icon('image', 16), 'Poster') : null,
+      own && e.roomId ? h('button', { class: 'btn btn-ghost btn-sm', title: 'Unduh rekaman & transkrip event', 'aria-label': 'Rekaman & transkrip', onclick: () => eventArchive(e) }, icon('download', 16), 'Rekaman & Transkrip') : null,
       own && e.ratingCount ? h('button', { class: 'btn btn-ghost btn-sm', title: 'Rating & ulasan peserta', 'aria-label': 'Ulasan peserta', onclick: () => ratingsModal(e) }, icon('message-circle', 16)) : null,
       !own && Date.now() / 1000 > e.startsAt ? h('a', { class: 'btn btn-ghost btn-sm', href: `/event/${e.slug}#rating`, title: 'Beri / lihat rating' }, h('span', { class: 'rt-st', text: '★' }), 'Rating') : null,
       own ? h('button', { class: 'btn btn-ghost btn-sm', title: 'Sertifikat narasumber / pemateri (cetak)', 'aria-label': 'Sertifikat narasumber', onclick: () => speakerCertManager(e) }, icon('award', 16)) : null,

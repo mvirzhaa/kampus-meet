@@ -1,6 +1,6 @@
 {
   "name": "uika-meet-mobile",
-  "version": "1.4.1",
+  "version": "1.4.3",
   "main": "index.ts",
   "dependencies": {
     "@config-plugins/react-native-webrtc": "^15.0.2",

@@ -94,6 +94,7 @@ function CallView({ session, m, trPrefs, saveTr, toast, toastMsg, onLeft }: {
   const speakingList = useSpeakingParticipants();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetName>(null);
+  const [person, setPerson] = useState<Participant | null>(null);
   const [page, setPage] = useState(0);
   const [barsHidden, setBarsHidden] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -311,7 +312,32 @@ function CallView({ session, m, trPrefs, saveTr, toast, toastMsg, onLeft }: {
       {/* ---------- Sheet ---------- */}
       <PeopleSheet visible={sheet === 'people'} onClose={() => setSheet(null)} all={ordered} hands={m.hands} isMod={isMod} hidden={usersHidden} myId={myId}
         onMuteAll={async () => { try { await m.actions.muteAll(); toast('Semua peserta dibisukan'); } catch (e) { toast((e as Error).message); } }}
-        onAct={(p) => personMenu(p)} handUp={handUp} onHand={() => m.actions.setHand(!handUp)} />
+        onAct={(p) => { setSheet(null); setTimeout(() => personMenu(p), 250); }} handUp={handUp} presenter={meta.presenter} onHand={() => m.actions.setHand(!handUp)} />
+      {/* Aksi untuk satu peserta (lembar aksi; Alert Android hanya memuat 3 tombol) */}
+      <Sheet dark visible={!!person} onClose={() => setPerson(null)} title={person ? `${nameOf(person)}${person.isLocal ? ' (Saya)' : ''}` : ''}>
+        {person ? (() => {
+          const p = person; const id = p.identity;
+          const targetMod = roleOf(p) === 'moderator';
+          const isPres = meta.presenter === id; const isSpot = meta.spotlight === id;
+          const roleText = `${targetMod ? 'Moderator' : 'Peserta'}${isPres ? ' · Presenter' : ''}${isSpot ? ' · Disorot' : ''}`;
+          return (
+            <View>
+              <T size={13} color={C.callMuted} style={{ paddingHorizontal: 18, paddingBottom: 8 }}>Peran saat ini: {roleText}</T>
+              {isMod && !p.isLocal && !meta.bo ? (targetMod
+                ? <MoreItem icon="person-outline" label="Jadikan peserta" desc="Cabut hak moderator" onPress={() => personAct(() => m.actions.setRole(id, 'viewer'), `${nameOf(p)} sekarang peserta`)} />
+                : <MoreItem icon="shield-checkmark-outline" label="Jadikan moderator" desc="Bisa mengelola peserta, rekam, transkripsi, dan mengakhiri meeting" onPress={() => personAct(() => m.actions.setRole(id, 'moderator'), `${nameOf(p)} sekarang moderator`)} />) : null}
+              {isMod && !meta.bo && !isPres ? <MoreItem icon="easel-outline" label={p.isLocal ? 'Jadikan saya presenter' : 'Jadikan presenter'} desc="Boleh berbagi layar & mengendalikan presentasi" onPress={() => personAct(() => m.actions.setPresenter(id), 'Presenter diubah')} /> : null}
+              {isMod && !meta.bo ? (isSpot
+                ? <MoreItem icon="close-circle-outline" label="Hentikan sorotan" onPress={() => personAct(() => m.actions.setSpotlight(null), 'Sorotan dihentikan')} />
+                : <MoreItem icon="sparkles-outline" label={p.isLocal ? 'Sorot kamera saya' : 'Sorot kamera'} desc="Tampil besar untuk semua peserta" onPress={() => personAct(() => m.actions.setSpotlight(id), 'Kamera disorot')} />) : null}
+              {isMod && !p.isLocal && p.isMicrophoneEnabled ? <MoreItem icon="mic-off-outline" label="Bisukan mikrofon" onPress={() => personAct(() => m.actions.mute(id), 'Mikrofon dibisukan')} /> : null}
+              {m.hands[id] ? <MoreItem icon="hand-left-outline" label="Turunkan tangan" onPress={() => { setPerson(null); if (p.isLocal) m.actions.setHand(false); else m.actions.lowerHand(id); }} /> : null}
+              {isMod && !p.isLocal ? <MoreItem icon="exit-outline" label="Keluarkan" desc="Masih bisa masuk kembali" onPress={() => { const n = nameOf(p); setPerson(null); Alert.alert('Keluarkan peserta?', `${n} akan dikeluarkan dari room.`, [{ text: 'Batal', style: 'cancel' }, { text: 'Keluarkan', style: 'destructive', onPress: () => m.actions.kick(id).then(() => toast('Peserta dikeluarkan')).catch(e => toast(e.message)) }]); }} /> : null}
+              {isMod && !p.isLocal ? <MoreItem icon="ban-outline" label="Keluarkan & blokir" desc="Tidak dapat masuk kembali selama 24 jam" onPress={() => { const n = nameOf(p); setPerson(null); Alert.alert('Keluarkan & blokir?', `${n} tidak dapat masuk kembali ke room ini selama 24 jam.`, [{ text: 'Batal', style: 'cancel' }, { text: 'Blokir', style: 'destructive', onPress: () => m.actions.kick(id, true).then(() => toast('Peserta diblokir')).catch(e => toast(e.message)) }]); }} /> : null}
+            </View>
+          );
+        })() : null}
+      </Sheet>
       <ChatSheet visible={sheet === 'chat'} onClose={() => setSheet(null)} chat={m.chat} locked={chatLocked} onSend={m.actions.sendChat} />
       <Sheet dark visible={sheet === 'more'} onClose={() => setSheet(null)} title="Lainnya">
         <View style={s.reactRow}>
@@ -372,13 +398,13 @@ function CallView({ session, m, trPrefs, saveTr, toast, toastMsg, onLeft }: {
     else Alert.alert('Hentikan rekaman?', undefined, [{ text: 'Batal', style: 'cancel' }, { text: 'Hentikan', style: 'destructive', onPress: run }]);
   }
   function personMenu(p: Participant) {
-    if (!isMod || p.isLocal) return;
-    Alert.alert(nameOf(p), undefined, [
-      { text: 'Bisukan', onPress: () => m.actions.mute(p.identity).catch(e => toast(e.message)) },
-      ...(m.hands[p.identity] ? [{ text: 'Turunkan tangan', onPress: () => m.actions.lowerHand(p.identity) }] : []),
-      { text: 'Keluarkan', style: 'destructive' as const, onPress: () => Alert.alert('Keluarkan peserta?', nameOf(p), [{ text: 'Batal', style: 'cancel' }, { text: 'Keluarkan', style: 'destructive', onPress: () => m.actions.kick(p.identity).catch(e => toast(e.message)) }]) },
-      { text: 'Tutup', style: 'cancel' as const },
-    ]);
+    // Moderator: semua aksi (termasuk mengatur peran). Peserta biasa: hanya bisa menurunkan tangannya sendiri.
+    if (!isMod && !(p.isLocal && m.hands[p.identity])) return;
+    setPerson(p);
+  }
+  async function personAct(fn: () => Promise<unknown>, ok?: string) {
+    setPerson(null);
+    try { await fn(); if (ok) toast(ok); } catch (e) { toast((e as Error).message); }
   }
 }
 
@@ -436,20 +462,21 @@ function BreakoutBanner({ meta, myId, now, isMod, onGo, onChoose, top }: { meta:
   );
 }
 
-function PeopleSheet({ visible, onClose, all, hands, isMod, hidden, myId, onMuteAll, onAct, handUp, onHand }: {
-  visible: boolean; onClose: () => void; all: Participant[]; hands: Record<string, number>; isMod: boolean; hidden: boolean; myId: string;
+function PeopleSheet({ visible, onClose, all, hands, isMod, hidden, myId, onMuteAll, onAct, handUp, onHand, presenter }: {
+  visible: boolean; onClose: () => void; all: Participant[]; hands: Record<string, number>; isMod: boolean; hidden: boolean; myId: string; presenter?: string | null;
   onMuteAll: () => void; onAct: (p: Participant) => void; handUp: boolean; onHand: () => void;
 }) {
   return (
     <Sheet dark full visible={visible} onClose={onClose} title={hidden ? 'Peserta' : `Peserta (${all.length})`} scroll={false}>
       {hidden ? <T color={C.callMuted} style={{ padding: 18 }}>Daftar peserta disembunyikan oleh moderator.</T> : (
         <FlatList data={all} keyExtractor={p => p.identity} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 12 }}
+          ListHeaderComponent={isMod ? <T size={12.5} color={C.callMuted} style={{ paddingHorizontal: 6, paddingBottom: 8 }}>Ketuk nama peserta untuk mengatur peran (moderator, presenter), sorot kamera, bisukan, atau keluarkan.</T> : undefined}
           renderItem={({ item: p }) => (
             <Pressable onPress={() => onAct(p)} style={s.person}>
               <Avatar name={nameOf(p)} size={40} dark />
               <View style={{ flex: 1 }}>
                 <T w="semibold" size={15} color="#fff" numberOfLines={1}>{nameOf(p)}{p.identity === myId ? ' (Saya)' : ''}</T>
-                <T size={12.5} color={C.callMuted}>{roleOf(p) === 'moderator' ? 'Moderator' : 'Peserta'}</T>
+                <T size={12.5} color={roleOf(p) === 'moderator' ? C.gold : C.callMuted}>{roleOf(p) === 'moderator' ? 'Moderator' : 'Peserta'}{presenter === p.identity ? ' · Presenter' : ''}</T>
               </View>
               {hands[p.identity] ? <T size={18}>✋</T> : null}
               <Ionicons name={p.isMicrophoneEnabled ? 'mic' : 'mic-off'} size={19} color={p.isMicrophoneEnabled ? '#fff' : '#FF8A8A'} />

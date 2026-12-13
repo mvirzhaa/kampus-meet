@@ -29,6 +29,8 @@ export const THEMES = {
   jingga: { name: 'Jingga', color: '#c2410c' },
   gelap: { name: 'Gelap', color: '#111827' },
 };
+// Template tata letak poster (digambar di browser, lihat src/shared/poster.js)
+const POSTER_TEMPLATES = ['gradasi', 'diagonal', 'terang', 'malam', 'minimal'];
 const ROLE_SPEAKER = /narasumber|pemateri|keynote|pembicara|panelis|speaker/i;
 const hhmm = (t) => new Intl.DateTimeFormat('id-ID', { timeZone: config.timezone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(t * 1000)).replace(':', '.');
 const dayDate = (t) => new Intl.DateTimeFormat('id-ID', { timeZone: config.timezone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(t * 1000));
@@ -52,7 +54,7 @@ export function eventSpeakers(e) {
 
 function defaults(e) {
   return {
-    theme: 'hijau', color: THEMES.hijau.color,
+    theme: 'hijau', color: THEMES.hijau.color, template: 'gradasi',
     series: e.category && !/^lain/i.test(e.category) ? e.category : 'Webinar',
     headline: e.title,
     summary: (e.description || '').slice(0, 520),
@@ -75,6 +77,7 @@ function sanitize(e, b) {
     if (THEMES[b.theme] || b.theme === 'custom') o.theme = b.theme;
     if (typeof b.color === 'string' && /^#[0-9a-f]{6}$/i.test(b.color)) o.color = b.color.toLowerCase();
     if (o.theme !== 'custom') o.color = THEMES[o.theme].color;
+    if (POSTER_TEMPLATES.includes(b.template)) o.template = b.template;
     if (b.series !== undefined) o.series = clean(b.series, 60);
     if (b.headline !== undefined) o.headline = clean(b.headline, 160) || d.headline;
     if (b.summary !== undefined) o.summary = cleanMultiline(b.summary, 700);

@@ -72,6 +72,7 @@ export default function EventDetail() {
           <Row icon="mic-outline" label="Narasumber & sertifikat" value="Terbitkan sertifikat narasumber, cetak massal" onPress={() => router.push({ pathname: '/event/speakers', params: { id: String(ev.id), title: ev.title } })} />
           <Row icon="color-palette-outline" label="Desain sertifikat" value="Geser posisi teks, latar sendiri" onPress={() => web(`/desain-sertifikat/${ev.slug}`, 'Desain sertifikat')} />
           <Row icon="print-outline" label="Cetak sertifikat peserta" value="Unduh PDF massal" onPress={() => web(`/cetak-sertifikat/${ev.id}`, 'Cetak sertifikat')} />
+          {ev.roomId ? <Row icon="download-outline" label="Rekaman & transkrip" value="Unduh rekaman, simpan transkrip" onPress={() => router.push({ pathname: '/event/archive', params: { roomId: String(ev.roomId), title: ev.title } })} /> : null}
           <Row icon="people-outline" label="Peserta & ulasan" value={`${ev.registered ?? 0} peserta${ev.ratingCount ? ` · ★ ${ev.ratingAvg?.toFixed(1)} (${ev.ratingCount})` : ''}`} onPress={() => router.push({ pathname: '/event/people', params: { id: String(ev.id), title: ev.title } })} />
           <Row icon="trash-outline" label="Hapus event" danger onPress={remove} />
         </Card>

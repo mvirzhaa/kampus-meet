@@ -98,9 +98,13 @@ export default function Events() {
         <>
           {list && !list.length ? <Card><Empty icon="ribbon-outline" text={tab === 'mine' ? 'Anda belum menyelenggarakan event. Ketuk “Buat Event” untuk memulai.' : tab === 'upcoming' ? 'Belum ada event mendatang.' : 'Belum ada event yang selesai.'} /></Card> : null}
           {(list || []).map(e => (
-            <EventCard key={e.id} e={e} extra={tab === 'mine' && e.endsAt > now ? (
-              <Button small variant="ghost" title={`Kelola undangan${e.invites ? ` (${e.invites})` : ''}`} icon="person-add-outline" style={{ marginTop: 6 }}
-                onPress={() => router.push({ pathname: '/event/invites', params: { id: String(e.id), title: e.title } })} />
+            <EventCard key={e.id} e={e} extra={tab === 'mine' ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+                {e.endsAt > now ? <Button small variant="ghost" title={`Undangan${e.invites ? ` (${e.invites})` : ''}`} icon="person-add-outline"
+                  onPress={() => router.push({ pathname: '/event/invites', params: { id: String(e.id), title: e.title } })} /> : null}
+                {e.roomId ? <Button small variant="ghost" title="Rekaman & transkrip" icon="download-outline"
+                  onPress={() => router.push({ pathname: '/event/archive', params: { roomId: String(e.roomId), title: e.title } })} /> : null}
+              </View>
             ) : null} />
           ))}
         </>

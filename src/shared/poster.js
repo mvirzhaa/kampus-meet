@@ -12,6 +12,7 @@ const FONT = '"Plus Jakarta Sans", "Segoe UI", Roboto, Arial, sans-serif';
 const hex = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); const n = parseInt(m ? m[1] : '047857', 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const toHex = (rgb) => '#' + rgb.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
 const mix = (a, b, t) => toHex(hex(a).map((v, i) => v + (hex(b)[i] - v) * t));
+const rgba = (c, a) => `rgba(${hex(c).join(',')},${a})`;
 export const palette = (c) => ({ base: c, light: mix(c, '#ffffff', 0.28), dark: mix(c, '#000000', 0.45), darker: mix(c, '#000000', 0.68), soft: mix(c, '#ffffff', 0.9) });
 
 // ---------- Aset (gambar, ikon) dengan cache ----------
@@ -83,15 +84,79 @@ async function iconBox(ctx, x, y, s, name, c) {
   rr(ctx, x, y, s, s, s * 0.31); const g = ctx.createLinearGradient(x, y, x + s, y + s); g.addColorStop(0, c.light); g.addColorStop(1, c.darker); ctx.fillStyle = g; ctx.fill();
   const im = await iconImg(name, '#ffffff'); if (im) ctx.drawImage(im, x + s * 0.24, y + s * 0.24, s * 0.52, s * 0.52);
 }
-/** Gambar foto mengisi kotak (object-fit: cover, fokus atas). */
-function cover(ctx, img, x, y, w, h) {
+/** Gambar foto mengisi kotak (object-fit: cover). focusY: titik fokus vertikal (0 = atas, 0.3 ≈ wajah pada foto potret). */
+function cover(ctx, img, x, y, w, h, focusY = 0) {
   const s = Math.max(w / img.width, h / img.height); const sw = w / s, sh = h / s;
-  ctx.drawImage(img, (img.width - sw) / 2, 0, sw, sh, x, y, w, h);
+  const sy = Math.max(0, Math.min(img.height - sh, img.height * focusY - sh * 0.4 * (focusY > 0 ? 1 : 0)));
+  ctx.drawImage(img, (img.width - sw) / 2, sy, sw, sh, x, y, w, h);
 }
 function contain(img, maxW, maxH) { const s = Math.min(maxW / img.width, maxH / img.height); return [img.width * s, img.height * s]; }
 const initials = (n) => String(n || '?').replace(/^(Dr|Prof|Ir|Drs|Dra|H|Hj)\.?\s+/i, '').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
 const BENEFIT_ICONS = [[/sertifikat|certificate/i, 'award'], [/materi|modul|slide/i, 'book'], [/wawasan|pengetahuan|ilmu|insight/i, 'sparkles'], [/tanya|diskusi|question/i, 'message-circle'], [/doorprize|hadiah|prize/i, 'smile'], [/rekam|video/i, 'video']];
 const benefitIcon = (t) => (BENEFIT_ICONS.find(([re]) => re.test(t)) || [null, 'circle-check'])[1];
+
+// ---------- Template tata letak ----------
+/** light = latar terang (judul berwarna gelap); selain itu judul putih di atas latar berwarna. */
+export const POSTER_TEMPLATES = {
+  gradasi: { name: 'Gradasi', desc: 'Latar gradasi warna tema', light: false },
+  diagonal: { name: 'Diagonal', desc: 'Kepala berwarna miring, isi terang', light: false },
+  terang: { name: 'Terang', desc: 'Latar putih lembut, aksen warna', light: true },
+  malam: { name: 'Malam', desc: 'Latar gelap elegan, aksen emas', light: false },
+  minimal: { name: 'Minimal', desc: 'Putih bersih, garis warna di kiri', light: true },
+};
+const templateOf = (p) => (POSTER_TEMPLATES[p.template] ? p.template : 'gradasi');
+
+function drawBackground(ctx, tpl, c, W, H, headEnd) {
+  if (tpl === 'terang') {
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, c.soft); g.addColorStop(0.55, '#ffffff'); g.addColorStop(1, c.soft);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = rgba(c.base, 0.1); ctx.beginPath(); ctx.arc(W + 60, 150, 380, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = rgba(c.light, 0.1); ctx.beginPath(); ctx.arc(-80, H - 420, 300, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgba(c.base, 0.18); ctx.lineWidth = 22; ctx.beginPath(); ctx.arc(W - 140, 640, 74, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = grad(ctx, 0, 0, W, c); ctx.fillRect(0, 0, W, 14);
+  } else if (tpl === 'malam') {
+    ctx.fillStyle = '#0a100e'; ctx.fillRect(0, 0, W, H);
+    const g1 = ctx.createRadialGradient(W * 0.88, 0, 0, W * 0.88, 0, 900); g1.addColorStop(0, rgba(c.base, 0.75)); g1.addColorStop(1, rgba(c.base, 0));
+    ctx.fillStyle = g1; ctx.fillRect(0, 0, W, H);
+    const g2 = ctx.createRadialGradient(0, H, 0, 0, H, 760); g2.addColorStop(0, rgba(c.dark, 0.7)); g2.addColorStop(1, rgba(c.dark, 0));
+    ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(245,184,61,.32)'; ctx.lineWidth = 3;
+    for (const r of [210, 290, 370]) { ctx.beginPath(); ctx.arc(W + 40, 140, r, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(245,184,61,.9)'; ctx.fillRect(PAD, headEnd + 4, 150, 6);
+  } else if (tpl === 'minimal') {
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, c.light); g.addColorStop(1, c.darker);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 18, H);
+    ctx.fillStyle = rgba(c.base, 0.16);
+    for (let i = 0; i < 5; i++) for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.arc(W - 60 - k * 22, H - 330 - i * 22, 3.5, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = c.base; ctx.fillRect(PAD, headEnd + 4, 120, 8);
+  } else if (tpl === 'diagonal') {
+    ctx.fillStyle = '#f2f6f4'; ctx.fillRect(0, 0, W, H);
+    // Tepi miring berakhir di atas baris "Benefit/Narasumber" (dimulai headEnd + 50)
+    const yl = headEnd + 38, yr = headEnd + 8;
+    const g = ctx.createLinearGradient(0, 0, W, yl); g.addColorStop(0, c.light); g.addColorStop(0.55, c.base); g.addColorStop(1, c.darker);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(W, 0); ctx.lineTo(W, yr); ctx.lineTo(0, yl); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.beginPath(); ctx.arc(W - 40, 90, 300, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgba(c.base, 0.4); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(0, yl + 9); ctx.lineTo(W, yr + 9); ctx.stroke();
+  } else {
+    const bg = ctx.createRadialGradient(W * 0.78, H * 0.1, 0, W * 0.78, H * 0.1, H * 1.15);
+    bg.addColorStop(0, c.light); bg.addColorStop(0.38, c.base); bg.addColorStop(0.78, c.dark); bg.addColorStop(1, c.darker);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.beginPath(); ctx.arc(W + 80, 120, 380, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.045)'; ctx.beginPath(); ctx.arc(-40, H - 380, 260, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,200,61,.16)'; ctx.lineWidth = 24; ctx.beginPath(); ctx.arc(W - 150, 610, 80, 0, Math.PI * 2); ctx.stroke();
+  }
+}
+
+/** Foto narasumber (cover) atau inisial bila tidak ada foto. */
+function speakerPhoto(ctx, ph, name, x, y, w, h, c, size = 110) {
+  // Kotak melebar memotong foto potret: fokuskan ke area wajah (±30% dari atas), bukan ujung kepala
+  if (ph) { cover(ctx, ph, x, y, w, h, w / h > ph.width / ph.height ? 0.32 : 0); return; }
+  const g = ctx.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, c.light); g.addColorStop(1, c.dark);
+  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+  font(ctx, size, 800); ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(initials(name), x + w / 2, y + h / 2);
+}
 
 /** Gambar poster ke canvas 1080×1350. */
 export async function drawPoster(canvas, d) {
@@ -109,13 +174,17 @@ export async function drawPoster(canvas, d) {
     loadImg('/img/uika-meet-mark.svg'), Promise.all(topSp.map(s => loadImg(s.url))), Promise.all(supSp.map(s => loadImg(s.url))),
     Promise.all(speakers.map(s => loadImg(s.photoUrl)))]);
 
+  // Tata letak kepala (label seri, judul, ringkasan) dihitung dulu: template diagonal butuh batas bawahnya
+  const tpl = templateOf(p), T = POSTER_TEMPLATES[tpl];
+  const title = p.headline || e.title;
+  let ts = 66, tl;
+  for (ts of [66, 60, 54, 48, 44, 40]) { font(ctx, ts, 800); tl = wrap(ctx, title, CW); if (tl.length <= 3) break; }
+  font(ctx, ts, 800); tl = wrap(ctx, title, CW, ts <= 40 ? 4 : 3);
+  font(ctx, 24, 500); const sl = p.summary ? wrap(ctx, p.summary, CW, tl.length >= 3 ? 3 : 4) : [];
+  const headEnd = 166 + (p.series ? 98 : 0) + tl.length * Math.round(ts * 1.1) + 16 + sl.length * 33;
+
   // Latar
-  const bg = ctx.createRadialGradient(W * 0.78, H * 0.1, 0, W * 0.78, H * 0.1, H * 1.15);
-  bg.addColorStop(0, c.light); bg.addColorStop(0.38, c.base); bg.addColorStop(0.78, c.dark); bg.addColorStop(1, c.darker);
-  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.beginPath(); ctx.arc(W + 80, 120, 380, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,.045)'; ctx.beginPath(); ctx.arc(-40, H - 380, 260, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,200,61,.16)'; ctx.lineWidth = 24; ctx.beginPath(); ctx.arc(W - 150, 610, 80, 0, Math.PI * 2); ctx.stroke();
+  drawBackground(ctx, tpl, c, W, H, headEnd);
 
   // 1) Bar logo: UIKA Meet + logo sponsor kiri/kanan atas
   {
@@ -144,17 +213,13 @@ export async function drawPoster(canvas, d) {
     font(ctx, 40, 800); const tw = Math.min(ctx.measureText(p.series).width, CW - 80);
     pill(ctx, PAD, y, tw + 68, 74, p.series, c, 40); y += 74 + 24;
   }
-  const title = p.headline || e.title;
-  let ts = 66, tl;
-  for (ts of [66, 60, 54, 48, 44, 40]) { font(ctx, ts, 800); tl = wrap(ctx, title, CW); if (tl.length <= 3) break; }
-  font(ctx, ts, 800); ctx.fillStyle = '#fff';
-  tl = wrap(ctx, title, CW, ts <= 40 ? 4 : 3);
+  font(ctx, ts, 800); ctx.fillStyle = T.light ? c.darker : '#fff';
   y += drawLines(ctx, tl, PAD, y, Math.round(ts * 1.1)) + 16;
-  if (p.summary) {
-    font(ctx, 24, 500); ctx.fillStyle = 'rgba(255,255,255,.92)';
-    y += drawLines(ctx, wrap(ctx, p.summary, CW, tl.length >= 3 ? 3 : 4), PAD, y, 33);
+  if (sl.length) {
+    font(ctx, 24, 500); ctx.fillStyle = T.light ? '#3e524b' : 'rgba(255,255,255,.92)';
+    y += drawLines(ctx, sl, PAD, y, 33);
   }
-  y += 30;
+  y += tpl === 'diagonal' ? 50 : 30;
 
   // Hitung susunan dari bawah: footer → "Didukung oleh" → detail
   const f = p.footer || {};
@@ -194,30 +259,48 @@ export async function drawPoster(canvas, d) {
   if (speakers.length) {
     const sx = benefits.length ? PAD + colW + 34 : PAD, sw = colW;
     if (speakers.length === 1) {
+      // Foto tampil utuh tanpa tulisan/gradasi di atasnya; nama & jabatan ditulis di area tersendiri.
       const s = speakers[0], ph = photos[0];
-      const sh = Math.min(benefits.length ? rightH : Math.min(leftH, rightH), 450);
+      const sh = Math.min(benefits.length ? rightH : Math.min(leftH, rightH), 470);
       ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.22)'; ctx.shadowBlur = 26; ctx.shadowOffsetY = 10;
-      rr(ctx, sx, midY, sw, sh, 30); const cg = ctx.createLinearGradient(sx, midY, sx, midY + sh); cg.addColorStop(0, '#ffffff'); cg.addColorStop(1, '#eef4f1'); ctx.fillStyle = cg; ctx.fill(); ctx.restore();
-      ctx.save(); rr(ctx, sx, midY, sw, sh, 30); ctx.clip();
-      const pw = sw * 0.56, px = sx + sw - pw;
-      if (ph) cover(ctx, ph, px, midY, pw, sh);
-      else { const g = ctx.createLinearGradient(px, midY, px + pw, midY + sh); g.addColorStop(0, c.light); g.addColorStop(1, c.dark); ctx.fillStyle = g; ctx.fillRect(px, midY, pw, sh); font(ctx, 110, 800); ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(initials(s.name), px + pw / 2, midY + sh * 0.42); }
-      // Bayangan lembut di kiri foto agar nama tetap terbaca
-      const fade = ctx.createLinearGradient(px, 0, px + 120, 0); fade.addColorStop(0, 'rgba(255,255,255,.95)'); fade.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = fade; ctx.fillRect(px, midY, 120, sh);
-      ctx.restore();
-      font(ctx, 19, 700); ctx.fillStyle = c.base; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      ctx.save(); ctx.translate(0, 0); ctx.fillText('NARASUMBER', sx + 30, midY + 32); ctx.restore();
-      const ns = s.name.length <= 22 ? 50 : s.name.length <= 34 ? 42 : 36;
-      font(ctx, ns, 800); ctx.fillStyle = '#0b1f18';
-      ctx.save(); ctx.shadowColor = '#fff'; ctx.shadowBlur = 14;
-      drawLines(ctx, wrap(ctx, s.name, sw * 0.62, 4), sx + 30, midY + 66, Math.round(ns * 1.06));
-      ctx.restore();
-      if (s.title) {
-        const rh = 66, ry = midY + sh - rh - 24, rw = sw - 40;
-        rr(ctx, sx - 4, ry, rw, rh, [0, rh / 2, rh / 2, 0]); ctx.fillStyle = grad(ctx, sx, ry, rw, c); ctx.fill();
-        ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.stroke();
-        font(ctx, 25, 600, true); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(wrap(ctx, s.title, rw - 40, 1)[0], sx - 4 + rw / 2, ry + rh / 2 + 1);
+      rr(ctx, sx, midY, sw, sh, 30); ctx.fillStyle = '#fff'; ctx.fill(); ctx.restore();
+      const wide = sw > 700;
+      if (!wide) {
+        // Kolom sempit: foto di atas, nama di bawah
+        const tw = sw - 48;
+        let ns = s.name.length <= 22 ? 38 : s.name.length <= 34 ? 33 : 29, nl;
+        for (; ns > 24; ns -= 2) { font(ctx, ns, 800); nl = wrap(ctx, s.name, tw, 3); if (nl.length <= 2) break; }
+        font(ctx, ns, 800); nl = wrap(ctx, s.name, tw, 3);
+        font(ctx, 21, 600, true); const tlines = s.title ? wrap(ctx, s.title, tw, 2) : [];
+        const nlh = Math.round(ns * 1.12);
+        const textH = 20 + 24 + 8 + nl.length * nlh + (tlines.length ? 8 + tlines.length * 27 : 0) + 22;
+        const phH = Math.max(140, sh - textH);
+        ctx.save(); rr(ctx, sx, midY, sw, sh, 30); ctx.clip();
+        speakerPhoto(ctx, ph, s.name, sx, midY, sw, phH, c);
+        ctx.fillStyle = grad(ctx, sx, 0, sw, c); ctx.fillRect(sx, midY + phH, sw, 6);
+        ctx.restore();
+        let ty = midY + phH + 6 + 18;
+        font(ctx, 18, 800); ctx.fillStyle = c.base; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('NARASUMBER', sx + 24, ty); ty += 32;
+        font(ctx, ns, 800); ctx.fillStyle = '#0b1f18'; ty += drawLines(ctx, nl, sx + 24, ty, nlh);
+        if (tlines.length) { font(ctx, 21, 600, true); ctx.fillStyle = c.dark; drawLines(ctx, tlines, sx + 24, ty + 8, 27); }
+      } else {
+        // Kolom lebar: foto di kiri, nama di kanan
+        const pw = Math.min(sw * 0.42, sh * 0.9);
+        ctx.save(); rr(ctx, sx, midY, sw, sh, 30); ctx.clip();
+        speakerPhoto(ctx, ph, s.name, sx, midY, pw, sh, c);
+        ctx.fillStyle = grad(ctx, sx, 0, sw, c); ctx.fillRect(sx + pw, midY, 6, sh);
+        ctx.restore();
+        const tx = sx + pw + 6 + 40, tw = sw - pw - 6 - 72;
+        let ns = 52, nl;
+        for (; ns > 30; ns -= 2) { font(ctx, ns, 800); nl = wrap(ctx, s.name, tw, 3); if (nl.length <= 2) break; }
+        font(ctx, ns, 800); nl = wrap(ctx, s.name, tw, 3);
+        font(ctx, 26, 600, true); const tlines = s.title ? wrap(ctx, s.title, tw, 3) : [];
+        const nlh = Math.round(ns * 1.1);
+        const blockHt = 34 + nl.length * nlh + (tlines.length ? 14 + tlines.length * 33 : 0);
+        let ty = midY + Math.max(24, (sh - blockHt) / 2);
+        font(ctx, 20, 800); ctx.fillStyle = c.base; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('NARASUMBER', tx, ty); ty += 34;
+        font(ctx, ns, 800); ctx.fillStyle = '#0b1f18'; ty += drawLines(ctx, nl, tx, ty, nlh);
+        if (tlines.length) { font(ctx, 26, 600, true); ctx.fillStyle = c.dark; drawLines(ctx, tlines, tx, ty + 14, 33); }
       }
     } else {
       pill(ctx, sx, midY, sw, 60, 'Narasumber', c);

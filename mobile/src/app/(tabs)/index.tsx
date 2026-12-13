@@ -66,6 +66,7 @@ export default function Home() {
             <T size={14} color={C.muted}>Selamat datang,</T>
             <T w="extrabold" size={22} numberOfLines={1}>{me?.user?.name || 'Tamu'}</T>
           </View>
+          <Image source={require('../../../assets/apt-unggul.png')} style={{ width: 46, height: 46 }} accessibilityLabel="Universitas Ibn Khaldun Bogor terakreditasi APT Unggul (BAN-PT)" />
           <Pressable onPress={() => router.push('/(tabs)/akun')} accessibilityLabel="Akun"><Avatar name={me?.user?.name || 'Tamu'} size={46} /></Pressable>
         </View>
 
@@ -73,7 +74,7 @@ export default function Home() {
           <Action icon="videocam" label="Meeting Baru" color={C.gold} fg={C.deep} onPress={() => (me?.user ? setNewOpen(true) : router.push('/login'))} />
           <Action icon="add" label="Gabung" onPress={() => router.push('/join')} />
           <Action icon="calendar" label="Jadwalkan" onPress={() => (me?.user ? router.push('/schedule') : router.push('/login'))} />
-          <Action icon="moon" label="Jadwal Salat" onPress={() => router.push('/prayer')} />
+          <Action icon="ribbon" label="Buat Event" onPress={() => (me?.user ? router.push('/event/form') : router.push('/login'))} />
         </View>
 
         <Pressable onPress={() => router.push('/prayer')}>

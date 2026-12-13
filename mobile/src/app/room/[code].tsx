@@ -50,6 +50,7 @@ export default function RoomDetail() {
         <Row icon="shield-checkmark-outline" label="Tautan moderator" value="Jangan dibagikan ke peserta" onPress={() => copy(room.moderatorLink || '', 'Tautan moderator')} />
       </Card>
       <Button title="Bagikan undangan" icon="share-social-outline" variant="ghost" onPress={() => Share.share({ message: invite })} />
+      <Button title="Rekaman & transkrip" icon="download-outline" variant="ghost" onPress={() => router.push({ pathname: '/event/archive', params: { roomId: String(code), title: room?.name || String(code) } })} />
       <Button title="Hapus room" icon="trash-outline" variant="ghost" onPress={remove} />
     </ScrollView>
   );

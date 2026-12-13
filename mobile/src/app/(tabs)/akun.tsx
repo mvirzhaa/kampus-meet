@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Linking, ScrollView, View } from 'react-native';
+import { Alert, Image, Linking, ScrollView, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Constants from 'expo-constants';
 import { Avatar, Button, Card, Row, T } from '@/components/ui';
@@ -43,7 +43,8 @@ export default function Akun() {
           <Row icon="log-out-outline" label="Keluar" danger onPress={() => Alert.alert('Keluar dari akun?', '', [{ text: 'Batal', style: 'cancel' }, { text: 'Keluar', style: 'destructive', onPress: async () => { await logout(); router.replace('/welcome'); } }])} />
         </Card>
       ) : null}
-      <T size={12.5} color={C.muted} style={{ textAlign: 'center' }}>UIKA Meet {Constants.expoConfig?.version} · Universitas Ibn Khaldun Bogor</T>
+      <Image source={require('../../../assets/apt-unggul.png')} style={{ width: 72, height: 72, alignSelf: 'center' }} accessibilityLabel="Terakreditasi APT Unggul (BAN-PT)" />
+      <T size={12.5} color={C.muted} style={{ textAlign: 'center' }}>UIKA Meet {Constants.expoConfig?.version} · Universitas Ibn Khaldun Bogor{'\n'}Terakreditasi APT Unggul (BAN-PT)</T>
     </ScrollView>
   );
 }

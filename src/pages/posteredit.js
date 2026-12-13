@@ -1,7 +1,7 @@
 // Editor poster event (penyelenggara/admin): pratinjau langsung 1080×1350, tema warna (bawaan hijau UIKA Meet),
 // narasumber + foto, benefit, kontak, keterangan posting; simpan → gambar PNG diterbitkan untuk tautan share.
 import { initSite, $, h, icon, api, toast, copyText, requireLogin } from '../shared/common.js';
-import { renderPoster, posterToBlob, shareLinks, nativeShare } from '../shared/poster.js';
+import { renderPoster, posterToBlob, drawPoster, shareLinks, nativeShare, POSTER_TEMPLATES } from '../shared/poster.js';
 import { saveBlob } from '../shared/export.js';
 
 const me = await initSite();
@@ -35,6 +35,29 @@ function themeBox() {
     onclick: () => { p.theme = k; p.color = t.color; custom.value = t.color; render(); changed(); } }));
   custom.addEventListener('input', () => { p.theme = 'custom'; p.color = custom.value; for (const b of document.querySelectorAll('.pe-sw')) b.classList.remove('on'); changed(); });
   return h('div', { class: 'pe-themes' }, ...sw, h('label', { class: `pe-sw custom${p.theme === 'custom' ? ' on' : ''}`, title: 'Warna sendiri' }, custom, icon('palette', 16)));
+}
+
+// Pilihan template: setiap kartu berisi pratinjau mini poster ini dengan template tersebut
+let thumbSeq = 0;
+function templateBox() {
+  const my = ++thumbSeq;
+  const cur = p.template || 'gradasi';
+  const items = Object.entries(POSTER_TEMPLATES).map(([k, t]) => {
+    const cv = h('canvas', { class: 'pe-tpl-cv', 'aria-hidden': 'true' });
+    const btn = h('button', { type: 'button', class: `pe-tpl${cur === k ? ' on' : ''}`, title: t.desc, 'aria-pressed': String(cur === k),
+      onclick: () => { p.template = k; for (const b of document.querySelectorAll('.pe-tpl')) { b.classList.toggle('on', b === btn); b.setAttribute('aria-pressed', String(b === btn)); } changed(); } },
+    cv, h('span', { text: t.name }));
+    return { k, cv, btn };
+  });
+  // Gambar pratinjau berurutan agar halaman tetap responsif
+  (async () => {
+    for (const it of items) {
+      if (my !== thumbSeq) return;
+      try { await drawPoster(it.cv, { ...data(), poster: { ...p, template: it.k } }); } catch { /* abaikan */ }
+      await new Promise(r => setTimeout(r, 30));
+    }
+  })();
+  return h('div', { class: 'pe-tpls' }, ...items.map(i => i.btn));
 }
 
 function speakersBox() {
@@ -85,6 +108,7 @@ function captionBox() {
 
 function render() {
   $('#pe-form').replaceChildren(
+    sec('Template poster', templateBox(), h('small', { class: 'ev-meta', text: 'Semua template memakai isi & warna tema yang sama; pilih tata letak yang paling cocok.' })),
     sec('Tema warna', themeBox(), h('small', { class: 'ev-meta', text: 'Bawaan: hijau UIKA Meet.' })),
     sec('Logo sponsor', h('small', { class: 'ev-meta', text: d.event.sponsors?.length
       ? `${d.event.sponsors.length} logo sponsor dari pengaturan event ikut tampil: kiri/kanan atas di bar logo atas, "Didukung oleh" di bawah poster.`

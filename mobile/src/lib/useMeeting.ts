@@ -434,7 +434,13 @@ export function useMeeting(session: Session, opts: { trTo: Lang2 | '' ; onLeft: 
     },
     muteAll: () => meetApi(seat, 'POST', '/mod/mute', { all: true, exceptPresenter: true }),
     mute: (identity: string) => meetApi(seat, 'POST', '/mod/mute', { identity }),
-    kick: (identity: string) => meetApi(seat, 'POST', '/mod/kick', { identity }),
+    kick: (identity: string, ban = false) => meetApi(seat, 'POST', '/mod/kick', { identity, ...(ban ? { ban: true } : {}) }),
+    /** Moderator: ubah peran peserta (moderator ↔ peserta biasa). */
+    setRole: (identity: string, role: 'moderator' | 'viewer') => meetApi(seat, 'POST', '/mod/role', { identity, role }),
+    /** Moderator: jadikan presenter (boleh berbagi layar/presentasi & menyalakan mikrofon/kamera). */
+    setPresenter: (identity: string) => meetApi(seat, 'POST', '/mod/presenter', { identity }),
+    /** Moderator: sorot kamera seseorang untuk semua peserta (null = hentikan sorotan). */
+    setSpotlight: (identity: string | null) => meetApi(seat, 'POST', '/mod/spotlight', { identity }),
     endAll: async () => { switching.current = true; try { await meetApi(seat, 'POST', '/mod/end', {}); } catch { /* abaikan */ } await room.disconnect(); },
     lowerHand: (id: string) => { send({ t: 'hand-lower', id }); setHands(h => { const n = { ...h }; delete n[id]; return n; }); },
     goRoom,

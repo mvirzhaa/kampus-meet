@@ -25,6 +25,8 @@ function view(r) {
     id: r.id, status: r.status, startedAt: r.started_at, endedAt: r.ended_at, durationSec: r.duration_sec, size: r.size,
     startedBy: r.started_by, error: r.error, attempts: r.attempts,
     folderLink: r.drive_folder_link, fileLink: r.drive_file_link,
+    // Unduh langsung (berkas di Google Drive akun kampus; perlu akses ke folder rekaman)
+    downloadLink: r.drive_file_id ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(r.drive_file_id)}` : null,
     progress: p ? Math.round((p.sent / Math.max(1, p.total)) * 100) : null,
   };
 }

@@ -15,6 +15,7 @@ export default function Welcome() {
         <Image source={require('../../assets/logo.png')} style={s.logo} />
         <T w="extrabold" size={34} color="#fff">UIKA Meet</T>
         <T size={16} color="#BFE3D3" style={{ textAlign: 'center' }}>Kuliah daring, seminar, dan rapat kampus{'\n'}Universitas Ibn Khaldun Bogor</T>
+        <Image source={require('../../assets/apt-unggul.png')} style={s.apt} accessibilityLabel="Terakreditasi APT Unggul (BAN-PT)" />
       </View>
       <View style={s.feat}>
         {['Meeting video & audio jernih', 'Transkripsi + terjemahan Indonesia ⇄ Inggris', 'Pengingat azan 5 waktu'].map(t => (
@@ -33,6 +34,7 @@ const s = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: C.deep, paddingHorizontal: 24 },
   top: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
   logo: { width: 112, height: 112, marginBottom: 8 },
+  apt: { width: 84, height: 84, marginTop: 14 },
   feat: { gap: 10, marginBottom: 28, alignSelf: 'center' },
   featRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.gold },
